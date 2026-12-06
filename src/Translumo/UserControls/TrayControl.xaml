@@ -1,0 +1,124 @@
+<UserControl
+    x:Class="Translumo.Controls.TrayControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:common="clr-namespace:Translumo.MVVM.Common"
+    xmlns:controls="clr-namespace:Translumo.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:system="clr-namespace:System;assembly=System.Runtime"
+    xmlns:tb="http://www.hardcodet.net/taskbar"
+    x:Name="TrayUserControl"
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <Style x:Key="MenuItemDefaultStyle" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="#F5EFE9" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="16,11" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="MenuItemBorder" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{TemplateBinding Tag}" FontSize="16" Foreground="#EBCF9D" VerticalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" FontSize="11" Foreground="#B9ACCC" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="MenuItemBorder" Property="Background" Value="#573044" />
+                                <Setter Property="Foreground" Value="#F7D8A0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SeparatorDefaultStyle" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="#5B465E" Margin="13,5" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ContextMenuDefaultStyle" TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="Foreground" Value="#F5EFE9" />
+            <Setter Property="Background" Value="#21192F" />
+            <Setter Property="BorderBrush" Value="#94734D" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="7" />
+            <Setter Property="MinWidth" Value="296" />
+            <Setter Property="HasDropShadow" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="UseLayoutRounding" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <StackPanel KeyboardNavigation.DirectionalNavigation="Cycle">
+                                <Grid Margin="13,10,13,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel><TextBlock Text="♠  幕间译" FontSize="15" FontWeight="SemiBold" Foreground="#EBCF9D"/><TextBlock Text="{Binding StatusText}" Foreground="#B9ACCC" FontSize="11" Margin="0,5,0,0"/></StackPanel>
+                                    <Border Grid.Column="1" Background="#39243F" CornerRadius="6" Padding="8,4" VerticalAlignment="Top"><TextBlock Text="后台" FontSize="10" Foreground="#E4A8C0"/></Border>
+                                </Grid>
+                                <Border Height="1" Background="#51405F" Margin="10,0,10,5"/>
+                                <ItemsPresenter/>
+                                <TextBlock Text="可手动撤回译文 · 双击图标打开面板" FontSize="10" Foreground="#A694B3" Margin="14,10,14,8"/>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <system:Boolean x:Key="ConfirmationClose">False</system:Boolean>
+    </UserControl.Resources>
+    <Grid>
+        <tb:TaskbarIcon
+            Name="TiIcon"
+            DataContext="{Binding RelativeSource={RelativeSource AncestorType=controls:TrayControl}}"
+            DoubleClickCommand="{Binding ChatOpeningCommand}"
+            IconSource="/Resources/Icons/interlude.ico"
+            ToolTipText="{Binding StatusText, StringFormat='幕间译 · {0} · Shift+F 截图'}">
+            <tb:TaskbarIcon.ContextMenu>
+                <ContextMenu Style="{StaticResource ContextMenuDefaultStyle}">
+                    <MenuItem Header="截图翻译" Tag="✦" Command="{Binding CaptureCommand}" InputGestureText="{Binding CaptureShortcut}" Style="{StaticResource MenuItemDefaultStyle}"/>
+                    <MenuItem Header="撤回当前译文" Tag="↶" Command="{Binding WithdrawCommand}" IsEnabled="{Binding CanWithdraw}" Style="{StaticResource MenuItemDefaultStyle}"/>
+                    <Separator Style="{StaticResource SeparatorDefaultStyle}"/>
+                    <MenuItem
+                        x:Name="First"
+                        Tag="⚙"
+                        Command="{Binding SettingsOpeningCommand}"
+                        Header="{DynamicResource Str.Tray.ShowHideSettings}"
+                        Style="{StaticResource MenuItemDefaultStyle}" />
+                    <MenuItem
+                        Command="{Binding ChatOpeningCommand}"
+                        Tag="▣"
+                        Header="打开幕间译面板"
+                        Style="{StaticResource MenuItemDefaultStyle}" />
+                    <Separator Style="{StaticResource SeparatorDefaultStyle}" />
+                    <MenuItem
+                        Command="{common:CloseAppCommand}"
+                        Tag="⏻"
+                        CommandParameter="{StaticResource ConfirmationClose}"
+                        Header="{DynamicResource Str.Tray.Exit}"
+                        Style="{StaticResource MenuItemDefaultStyle}" />
+                </ContextMenu>
+            </tb:TaskbarIcon.ContextMenu>
+        </tb:TaskbarIcon>
+    </Grid>
+</UserControl>

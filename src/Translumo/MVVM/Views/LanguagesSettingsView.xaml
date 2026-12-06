@@ -1,0 +1,56 @@
+﻿<UserControl
+    x:Class="Translumo.MVVM.Views.LanguagesSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:System="clr-namespace:System;assembly=mscorlib"
+    xmlns:translation="clr-namespace:Translumo.Translation;assembly=Translumo.Translation"
+    xmlns:tts="clr-namespace:Translumo.TTS;assembly=Translumo.TTS">
+    <UserControl.Resources>
+        <ObjectDataProvider x:Key="dataFromEnum" MethodName="GetValues" ObjectType="{x:Type System:Enum}"><ObjectDataProvider.MethodParameters><x:Type TypeName="translation:Translators" /></ObjectDataProvider.MethodParameters></ObjectDataProvider>
+        <ObjectDataProvider x:Key="ttsSystems" MethodName="GetValues" ObjectType="{x:Type System:Enum}"><ObjectDataProvider.MethodParameters><x:Type TypeName="tts:TTSEngines" /></ObjectDataProvider.MethodParameters></ObjectDataProvider>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <Style x:Key="FormLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource AhaMutedBrush}" /><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="0,0,0,8" /></Style>
+        <Style x:Key="SectionCaption" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource AhaGoldBrush}" /><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,0,0,16" /></Style>
+    </UserControl.Resources>
+    <StackPanel MinWidth="550">
+        <Border Style="{StaticResource AhaCard}" Padding="22,19" Margin="0,0,0,14">
+            <StackPanel>
+                <Grid Margin="0,0,0,15"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="01 / 语言的舞台" Foreground="{DynamicResource AhaGoldBrush}" FontWeight="SemiBold" FontSize="13" /><TextBlock Grid.Column="1" Text="◆" Foreground="#81596A" FontSize="12" /></Grid>
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="38" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock Text="原文语言" Style="{StaticResource FormLabel}" /><ComboBox DisplayMemberPath="DisplayName" ItemsSource="{Binding AvailableLanguages}" SelectedValue="{Binding TranslateFromLang}" SelectedValuePath="LanguageDescriptor.Language" Style="{StaticResource AhaComboBox}" MaxDropDownHeight="300" /></StackPanel>
+                    <TextBlock Grid.Column="1" Text="→" FontSize="23" Foreground="{DynamicResource AhaGoldBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                    <StackPanel Grid.Column="2"><TextBlock Text="译文语言" Style="{StaticResource FormLabel}" /><ComboBox DisplayMemberPath="DisplayName" ItemsSource="{Binding AvailableTranslationLanguages}" SelectedValue="{Binding TranslateToLang}" SelectedValuePath="LanguageDescriptor.Language" Style="{StaticResource AhaComboBox}" MaxDropDownHeight="300" /></StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource AhaCard}" Padding="22,19" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="02 / 邀请一位翻译员" Style="{StaticResource SectionCaption}" />
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock Text="翻译服务" Style="{StaticResource FormLabel}" /><ComboBox ItemsSource="{Binding Source={StaticResource dataFromEnum}}" SelectedItem="{Binding Translator}" Style="{StaticResource AhaComboBox}" MaxDropDownHeight="300" /></StackPanel>
+                    <StackPanel Grid.Column="2"><TextBlock Text="连接状态" Style="{StaticResource FormLabel}" /><Button Content="测试翻译连接  ↗" Command="{Binding TestConnectionCommand}" Style="{StaticResource AhaButton}" HorizontalAlignment="Stretch" /></StackPanel>
+                </Grid>
+                <StackPanel Margin="0,17,0,0" Visibility="{Binding IsDeeplSelected, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="DeepL API key" Style="{StaticResource FormLabel}" /><PasswordBox x:Name="DeeplKeyBox" Loaded="DeeplKeyBox_Loaded" PasswordChanged="DeeplKeyBox_PasswordChanged" Style="{StaticResource AhaPasswordBox}" /></StackPanel>
+                <StackPanel Margin="0,17,0,0" Visibility="{Binding IsYandexSelected, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="Yandex API key" Style="{StaticResource FormLabel}" /><PasswordBox x:Name="YandexKeyBox" Loaded="YandexKeyBox_Loaded" PasswordChanged="YandexKeyBox_PasswordChanged" Style="{StaticResource AhaPasswordBox}" /></StackPanel>
+                <StackPanel Margin="0,17,0,0" Visibility="{Binding IsLlmSelected, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="API key · DeepSeek / Qwen / GLM / Kimi" Style="{StaticResource FormLabel}" /><PasswordBox x:Name="LlmKeyBox" Loaded="LlmKeyBox_Loaded" PasswordChanged="LlmKeyBox_PasswordChanged" Style="{StaticResource AhaPasswordBox}" /></StackPanel>
+                <StackPanel Margin="0,17,0,0" Visibility="{Binding IsOpenAiSelected, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="18" /><ColumnDefinition Width="210" /></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="OpenAI API key" Style="{StaticResource FormLabel}" /><PasswordBox x:Name="OpenAiKeyBox" Loaded="OpenAiKeyBox_Loaded" PasswordChanged="OpenAiKeyBox_PasswordChanged" Style="{StaticResource AhaPasswordBox}" /></StackPanel>
+                        <StackPanel Grid.Column="2"><TextBlock Text="模型 ID" Style="{StaticResource FormLabel}" /><TextBox x:Name="OpenAiModelBox" Text="{Binding OpenAiModel, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" Height="46" Style="{StaticResource AhaTextBox}" ToolTip="默认 gpt-6-luna；可填写你的 API 账户可用且支持聊天补全的文本模型 ID。" /></StackPanel>
+                    </Grid>
+                    <TextBlock Text="使用 OpenAI 官方 API，按用量单独计费。默认 gpt-6-luna；只发送识别到的文字。" TextWrapping="Wrap" FontSize="11" LineHeight="18" Foreground="{DynamicResource AhaMutedBrush}" Margin="0,10,0,0" />
+                </StackPanel>
+                <Border Margin="0,16,0,0" Background="#201A2C" BorderBrush="#443247" BorderThickness="1" CornerRadius="7" Padding="12,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition /></Grid.ColumnDefinitions><TextBlock Text="✧" Foreground="{DynamicResource AhaGoldBrush}" FontSize="14" /><TextBlock Grid.Column="1" Text="{Binding ConnectionStatus}" TextWrapping="Wrap" FontSize="11" LineHeight="18" Foreground="{DynamicResource AhaMutedBrush}" /></Grid></Border>
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource AhaCard}" Padding="22,19">
+            <StackPanel><TextBlock Text="03 / 给文字一点声音" Style="{StaticResource SectionCaption}" />
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="24" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock Text="朗读服务" Style="{StaticResource FormLabel}" /><ComboBox ItemsSource="{Binding Source={StaticResource ttsSystems}}" SelectedItem="{Binding TtsSystem}" Style="{StaticResource AhaComboBox}" /></StackPanel>
+                    <StackPanel Grid.Column="2" Visibility="{Binding IsTtsWindowsSelected, Converter={StaticResource BooleanToVisibilityConverter}}"><TextBlock Text="朗读声音" Style="{StaticResource FormLabel}" /><ComboBox ItemsSource="{Binding AvailableVoices}" SelectedItem="{Binding SelectedVoice, Mode=TwoWay}" DisplayMemberPath="Name" Style="{StaticResource AhaComboBox}" MaxDropDownHeight="240" /></StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

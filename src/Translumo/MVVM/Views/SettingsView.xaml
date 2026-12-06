@@ -1,0 +1,95 @@
+<Window
+    x:Class="Translumo.MVVM.Views.SettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:common="clr-namespace:Translumo.MVVM.Common"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:viewModels="clr-namespace:Translumo.MVVM.ViewModels"
+    xmlns:views="clr-namespace:Translumo.MVVM.Views"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+    x:Name="wSettings" Title="幕间译 · 设置" Icon="/Resources/Icons/interlude.ico"
+    Width="1040" Height="710" MinWidth="940" MinHeight="620"
+    WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+    Background="{DynamicResource AhaBackgroundBrush}" Foreground="{DynamicResource AhaTextBrush}"
+    FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="13"
+    SourceInitialized="wSettings_SourceInitialized" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" /></shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type viewModels:AppearanceSettingsViewModel}">
+            <Border Style="{StaticResource AhaCard}" Padding="22" MinWidth="550"><StackPanel><TextBlock Text="让译文，以你喜欢的方式登场。" Foreground="{DynamicResource AhaGoldBrush}" FontWeight="SemiBold" Margin="0,0,0,22" /><views:AppearanceSettingsView /></StackPanel></Border>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type viewModels:HotkeysSettingsViewModel}">
+            <Border Style="{StaticResource AhaCard}" Padding="22" MinWidth="550"><StackPanel><TextBlock Text="把每次开场，都交给顺手的按键。" Foreground="{DynamicResource AhaGoldBrush}" FontWeight="SemiBold" Margin="0,0,0,22" /><views:HotkeysSettingsView /></StackPanel></Border>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type viewModels:LanguagesSettingsViewModel}"><views:LanguagesSettingsView /></DataTemplate>
+        <DataTemplate DataType="{x:Type viewModels:OcrSettingsViewModel}">
+            <Border Style="{StaticResource AhaCard}" Padding="22" MinWidth="550"><StackPanel><TextBlock Text="看清文字，才能接住下一场好戏。" Foreground="{DynamicResource AhaGoldBrush}" FontWeight="SemiBold" Margin="0,0,0,22" /><views:OcrSettingsView /></StackPanel></Border>
+        </DataTemplate>
+        <common:CaseConverter x:Key="CaseConverter" Case="Upper" />
+        <Style x:Key="SettingsNavigationItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,0,8" /><Setter Property="Padding" Value="16,14" />
+            <Setter Property="Foreground" Value="{DynamicResource AhaMutedBrush}" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="ItemBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter /></Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemBorder" Property="Background" Value="#302033" /><Setter Property="Foreground" Value="{DynamicResource AhaTextBrush}" /></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemBorder" Property="Background" Value="#482039" /><Setter TargetName="ItemBorder" Property="BorderBrush" Value="#84435B" /><Setter Property="Foreground" Value="{DynamicResource AhaGoldBrush}" /></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AhaGoldBrush}" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="SettingsCultureItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,6,0" /><Setter Property="Padding" Value="9,7" /><Setter Property="Foreground" Value="{DynamicResource AhaMutedBrush}" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="CultureBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter /></Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="CultureBorder" Property="Background" Value="#352335" /><Setter TargetName="CultureBorder" Property="BorderBrush" Value="#8D7154" /><Setter Property="Foreground" Value="{DynamicResource AhaGoldBrush}" /></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CultureBorder" Property="Background" Value="#3B2A41" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </Window.Resources>
+    <Border BorderBrush="#67513E" BorderThickness="1" Background="{DynamicResource AhaBackgroundBrush}">
+        <materialDesign:DialogHost CloseOnClickAway="{Binding DialogService.AllowCloseOnClickAway}" IsOpen="{Binding DialogService.IsOpen}">
+            <materialDesign:DialogHost.DialogContent><views:SimpleDialogView /></materialDesign:DialogHost.DialogContent>
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="66" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Border Grid.Row="0" BorderBrush="{DynamicResource AhaBorderBrush}" BorderThickness="0,0,0,1" Background="#191021" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid Margin="24,0,14,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Image Source="/Resources/Icons/interlude.png" Width="35" Height="35" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,0,0"><TextBlock Text="幕间译" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource AhaGoldBrush}" /><TextBlock Text=" / 幕后的布置" Margin="12,5,0,0" Foreground="{DynamicResource AhaMutedBrush}" FontSize="12" /></StackPanel>
+                        <Button Grid.Column="2" Width="36" Height="34" Padding="0" Content="×" FontSize="24" Style="{StaticResource AhaButton}" Click="CloseButton_Click" ToolTip="关闭设置" AutomationProperties.Name="关闭设置" />
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="230" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" BorderBrush="{DynamicResource AhaBorderBrush}" BorderThickness="0,0,1,0">
+                        <Grid Background="#170F20">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <StackPanel Margin="24,25,22,19"><TextBlock Text="THE ELATION" FontSize="10" Foreground="{DynamicResource AhaGoldBrush}" /><TextBlock Text="好戏，由你开场。" Margin="0,7,0,0" FontSize="17" FontWeight="SemiBold" /></StackPanel>
+                            <ListBox x:Name="SnMenu" Grid.Row="1" Margin="14,0" Background="Transparent" BorderThickness="0" ItemsSource="{Binding NavigationItems}" ItemContainerStyle="{StaticResource SettingsNavigationItem}" SelectionChanged="SnMenu_SelectionChanged" Loaded="SnMenu_Loaded" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition /></Grid.ColumnDefinitions><materialDesign:PackIcon Kind="{Binding Icon}" Width="20" Height="20" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" /><TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" /></Grid></DataTemplate></ListBox.ItemTemplate>
+                            </ListBox>
+                            <Border Grid.Row="2" Margin="22,14,22,15" CornerRadius="10" BorderBrush="#685040" BorderThickness="1" ClipToBounds="True" MaxHeight="210" VerticalAlignment="Bottom">
+                                <Grid><Border Background="#352638" /><Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00170F20" Offset="0.25" /><GradientStop Color="#F3170F20" Offset="1" /></LinearGradientBrush></Border.Background></Border><StackPanel VerticalAlignment="Bottom" Margin="14,0,12,14"><TextBlock Text="♠  一场阅读的奇遇" FontSize="12" Foreground="{DynamicResource AhaGoldBrush}" /><TextBlock Text="让语言，也加入这场欢愉。" FontSize="10" Margin="0,4,0,0" Foreground="{DynamicResource AhaMutedBrush}" /></StackPanel></Grid>
+                            </Border>
+                            <Border Grid.Row="3" BorderBrush="{DynamicResource AhaBorderBrush}" BorderThickness="0,1,0,0" Padding="19,13">
+                                <Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <ListBox Background="Transparent" BorderThickness="0" ItemsSource="{Binding AvailableLanguages}" SelectedValue="{Binding SystemConfiguration.ApplicationCulture}" SelectedValuePath="Name" ItemContainerStyle="{StaticResource SettingsCultureItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"><ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding TwoLetterISOLanguageName, Converter={StaticResource CaseConverter}}" FontSize="11" FontWeight="SemiBold" /></DataTemplate></ListBox.ItemTemplate></ListBox>
+                                    <Button Grid.Column="1" Style="{StaticResource AhaButton}" Width="29" Height="30" Padding="0" Content="i" FontFamily="Georgia" FontStyle="Italic" ToolTip="关于幕间译" AutomationProperties.Name="关于幕间译" Command="{Binding AboutDialogOpenedCommand}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <Grid Grid.Column="1" Margin="28,24,25,18">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,21"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel><TextBlock Text="{Binding SelectedItem.Label, ElementName=SnMenu}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource AhaTextBrush}" /><TextBlock Text="调好偏好，让下一次阅读更尽兴。" Foreground="{DynamicResource AhaMutedBrush}" Margin="0,7,0,0" FontSize="12" /></StackPanel><TextBlock Grid.Column="1" Text="✧" FontSize="34" Foreground="#A47765" VerticalAlignment="Center" Margin="12,0,7,0" /></Grid>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="0,0,5,10" CanContentScroll="False"><ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Content="{Binding SelectedViewModel}" /></ScrollViewer>
+                        <Border Grid.Row="2" BorderBrush="{DynamicResource AhaBorderBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="更改会自动保存" FontSize="11" Foreground="{DynamicResource AhaMutedBrush}" VerticalAlignment="Center" /><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="后台随时开场" FontSize="11" Foreground="{DynamicResource AhaMutedBrush}" VerticalAlignment="Center" /><Border Margin="10,0,0,0" Padding="8,4" CornerRadius="5" Background="#342032" BorderBrush="#745044" BorderThickness="1"><TextBlock Text="{Binding CaptureShortcut}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AhaGoldBrush}" /></Border></StackPanel></Grid></Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </materialDesign:DialogHost>
+    </Border>
+</Window>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Translumo.Translation/Llm/LlmProtocol.cs" Link="LlmProtocol.cs" />
+    <Compile Include="../../src/Translumo.Translation/Llm/LlmApiClient.cs" Link="LlmApiClient.cs" />
+    <Compile Include="../../src/Translumo.Translation/IBatchTranslator.cs" Link="IBatchTranslator.cs" />
+    <Compile Include="../../src/Translumo.Translation/Translators.cs" Link="Translators.cs" />
+    <Compile Include="../../src/Translumo.Translation/Exceptions/TranslationException.cs" Link="TranslationException.cs" />
+    <Compile Include="../../src/Translumo.Translation/Configuration/TranslationConfiguration.cs" Link="TranslationConfiguration.cs" />
+    <Compile Include="../../src/Translumo.Utils/BindableBase.cs" Link="BindableBase.cs" />
+    <Compile Include="../../src/Translumo.Utils/Annotations.cs" Link="Annotations.cs" />
+    <Compile Include="../../src/Translumo.Infrastructure/Language/Languages.cs" Link="Languages.cs" />
+  </ItemGroup>
+</Project>

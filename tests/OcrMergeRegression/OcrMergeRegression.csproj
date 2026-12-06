@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Translumo.Processing/TextProcessing/OcrResultCombiner.cs" Link="OcrResultCombiner.cs" />
+    <Compile Include="../../src/Translumo.OCR/OcrTextLine.cs" Link="OcrTextLine.cs" />
+    <Compile Include="../../src/Translumo.Processing/TextProcessing/TextDetectionResult.cs" Link="TextDetectionResult.cs" />
+    <Compile Include="../../src/Translumo.OCR/IOCREngine.cs" Link="IOCREngine.cs" />
+    <Compile Include="../../src/Translumo.Infrastructure/Language/LanguageDescriptor.cs" Link="LanguageDescriptor.cs" />
+    <Compile Include="../../src/Translumo.Infrastructure/Language/Languages.cs" Link="Languages.cs" />
+  </ItemGroup>
+</Project>

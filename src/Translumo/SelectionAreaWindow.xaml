@@ -1,0 +1,29 @@
+<Window x:Class="Translumo.SelectionAreaWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="幕间译 · 框选舞台" Width="800" Height="450"
+ Activated="Window_Activated" AllowsTransparency="True" Background="#68120D23"
+ KeyDown="SelectionAreaWindow_OnKeyDown" Loaded="SelectionAreaWindow_OnLoaded"
+ ResizeMode="NoResize" ShowInTaskbar="False" WindowState="Maximized" WindowStyle="None"
+ Cursor="Cross" FontFamily="Microsoft YaHei UI">
+ <Grid x:Name="theGrid" Background="Transparent" MouseDown="Grid_MouseDown" MouseMove="Grid_MouseMove" MouseUp="Grid_MouseUp">
+  <Canvas>
+   <Rectangle x:Name="selectionBox" StrokeThickness="2" Fill="#14FFFFFF" Visibility="Collapsed">
+    <Rectangle.Stroke>
+     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#FFE0A0" Offset="0" />
+      <GradientStop Color="#E53C61" Offset="0.55" />
+      <GradientStop Color="#F4C880" Offset="1" />
+     </LinearGradientBrush>
+    </Rectangle.Stroke>
+   </Rectangle>
+  </Canvas>
+  <Border Background="#F220182D" BorderBrush="#9B7953" BorderThickness="1" CornerRadius="12" Padding="22,14" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,32,0,0" IsHitTestVisible="False">
+   <StackPanel>
+    <TextBlock Text="♦  幕间译 · 让文字登场  ♠" FontSize="11" Foreground="#E3BE82" HorizontalAlignment="Center" Margin="0,0,0,7" />
+    <TextBlock Text="拖动框选你想翻译的文字" FontSize="16" FontWeight="SemiBold" Foreground="#FFF6EC" HorizontalAlignment="Center" />
+    <TextBlock Text="松开鼠标开始翻译    ·    Esc 或右键取消" Margin="0,6,0,0" FontSize="12" Foreground="#C1AECF" HorizontalAlignment="Center" />
+   </StackPanel>
+  </Border>
+ </Grid>
+</Window>
