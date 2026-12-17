@@ -1,0 +1,14 @@
+/work/
+/outputs/
+/local.properties
+/.gradle/
+/.idea/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.log
+.env*

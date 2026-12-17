@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translate_action">aha翻译</string>
+    <string name="clipboard_tile">翻译剪贴板</string>
+    <string name="selection_service_name">幕间译 · 选词翻译浮钮</string>
+    <string name="selection_service_description">开启后显示可拖动的「翻译」悬浮窗。系统的选区事件可能包含整段文字，仅在内存中短暂保留选中的部分，跳过标记为密码的输入框。点浮钮可预览选区，没收到选区时可手动粘贴。确认后才发送给 DeepSeek。长按可隐藏，关闭此服务即可停止。</string>
+</resources>

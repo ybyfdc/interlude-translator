@@ -1,0 +1,71 @@
+package cn.mujianyi.mobile;
+
+import android.app.Activity;
+import java.util.concurrent.*;
+
+/** Only the currently visible request can update the result or enable copying. */
+final class Translation {
+    interface View {
+        void render(String text, boolean busy, boolean canCopy);
+    }
+    private final Activity owner;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final View view;
+    private DeepSeek current;
+    private boolean closed;
+
+    Translation(Activity owner, View view) { this.owner = owner; this.view = view; }
+
+    void start(String text, Callable<String> jpeg) {
+        if (closed || current != null) return;
+        DeepSeek request = new DeepSeek();
+        current = request;
+        view.render(jpeg == null ? "正在翻译…" : "正在翻译选区…", true, false);
+        worker.execute(() -> {
+            String key;
+            try { key = KeyVault.load(owner); }
+            catch (Exception ex) { post(request,"密钥无法读取，请在幕间译首页重新保存。",false,false); return; }
+            if (key == null || key.trim().isEmpty()) {
+                post(request,"请先在幕间译首页保存 DeepSeek API Key。",false,false);
+                return;
+            }
+            try {
+                String encoded = jpeg == null ? null : jpeg.call();
+                String result = request.translate(key.trim(),text,encoded,
+                    part -> post(request,part,true,false));
+                post(request,result,false,true);
+            } catch (DeepSeek.HttpError ex) {
+                int code = ex.status;
+                String tip = code == 401 || code == 403 ? "密钥无效或没有权限，请在首页检查密钥。"
+                    : code == 402 ? "DeepSeek 账户余额不足。"
+                    : code == 429 ? "请求过于频繁，请稍后重试。"
+                    : code == 413 || code == 400 && jpeg != null ? "图片未被接受，请缩小选区后重试。"
+                    : "服务暂不可用，请稍后重试（" + code + "）。";
+                post(request,tip,false,false);
+            } catch (DeepSeek.Incomplete ex) {
+                post(request,"未收到完整译文，请重试或缩短原文。",false,false);
+            } catch (java.net.SocketTimeoutException ex) {
+                post(request,"连接超时，请检查网络后重试。",false,false);
+            } catch (OutOfMemoryError | IllegalArgumentException ex) {
+                post(request,"内容过大，请缩小范围后重试。",false,false);
+            } catch (Exception ex) {
+                post(request,"翻译中断，请检查网络后重试。",false,false);
+            }
+        });
+    }
+
+    private void post(DeepSeek request, String value, boolean busy, boolean copy) {
+        owner.runOnUiThread(() -> {
+            if (closed || request != current || owner.isFinishing() || owner.isDestroyed()) return;
+            if (!busy) current = null;
+            view.render(value,busy,copy);
+        });
+    }
+
+    void close() {
+        closed = true;
+        if (current != null) current.cancel();
+        current = null;
+        worker.shutdownNow();
+    }
+}

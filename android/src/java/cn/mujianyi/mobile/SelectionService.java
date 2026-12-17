@@ -1,0 +1,312 @@
+package cn.mujianyi.mobile;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.PixelFormat;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.view.accessibility.AccessibilityEvent;
+import android.widget.Button;
+import android.widget.Toast;
+import static cn.mujianyi.mobile.Ui.dp;
+
+/** The visible shortcut and an 8-second selection have independent lifetimes.
+ * All callbacks are on the main thread. No window traversal, clipboard reads or network here. */
+public final class SelectionService extends AccessibilityService {
+    private static final int SELECTION_MS = 8000;
+    static SelectionService connected;
+    static Runnable statusChanged;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable timeout = this::clearSelection;
+    private Button bubble;
+    private WindowManager manager;
+    private String selection, sourcePackage;
+    private boolean registered, hidden, compat, sleeping;
+    private static int previewWindows;
+
+    // A result window or crop editor must not be covered by the shortcut.
+    static void previewVisible(boolean visible) {
+        previewWindows=Math.max(0,previewWindows+(visible ? 1 : -1));
+        SelectionService service=connected;
+        if (service==null) return;
+        if (previewWindows>0) {
+            service.clearSelection();
+            service.removeButton();
+        } else service.ensureButton();
+    }
+    private String error;
+    private float downX, downY;
+    private int initialX, initialY;
+    private boolean dragging;
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override public void onReceive(Context c,Intent i) {
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                sleeping=true;
+                clearSelection();
+                removeButton();
+            } else {
+                sleeping=false;
+                ensureButton();
+            }
+        }
+    };
+
+    private SharedPreferences prefs() { return getSharedPreferences("floating",MODE_PRIVATE); }
+    private static void updateStatus() { if (statusChanged!=null) statusChanged.run(); }
+
+    @Override protected void onServiceConnected() {
+        super.onServiceConnected();
+        connected=this;
+        hidden=prefs().getBoolean("hidden",false);
+        compat=prefs().getBoolean("compat",false) && Settings.canDrawOverlays(this);
+        if (!registered) {
+            IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            if (Build.VERSION.SDK_INT>=33) registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screen,filter);
+            registered=true;
+        }
+        ensureButton();
+        updateStatus();
+    }
+
+    boolean isHidden() { return hidden; }
+    boolean compatibility() { return compat; }
+    boolean added() { return bubble!=null && bubble.isAttachedToWindow(); }
+
+    String status() {
+        if (hidden) return "服务已连接 · 悬浮窗已隐藏";
+        if (error!=null) return error;
+        if (bubble==null) return "服务已连接 · 等待屏幕解锁";
+        if (!added()) return "服务已连接 · 正在显示悬浮窗";
+        return (compat ? "兼容模式" : "选词服务已连接") + " · 悬浮窗已创建";
+    }
+
+    void setHidden(boolean hide) {
+        hidden=hide;
+        prefs().edit().putBoolean("hidden",hide).apply();
+        clearSelection();
+        removeButton();
+        if (!hide) ensureButton();
+        updateStatus();
+    }
+
+    void switchMode(boolean useCompat) {
+        if (useCompat && !Settings.canDrawOverlays(this)) return;
+        compat=useCompat;
+        prefs().edit().putBoolean("compat",compat).apply();
+        setHidden(false);
+    }
+
+    void test() {
+        setHidden(false);
+        if (bubble!=null) {
+            bubble.announceForAccessibility("选词翻译悬浮窗测试");
+            bubble.animate().scaleX(1.12f).scaleY(1.12f).setDuration(250)
+                .withEndAction(() -> {
+                    if (bubble!=null) bubble.animate().scaleX(1).scaleY(1).setDuration(250).start();
+                }).start();
+        }
+    }
+
+    static String extract(AccessibilityEvent e) {
+        if (e.getEventType()!=AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
+            || e.isPassword() || (Build.VERSION.SDK_INT>=34 && e.isAccessibilityDataSensitive())) return null;
+        int first=Math.min(e.getFromIndex(),e.getToIndex());
+        int last=Math.max(e.getFromIndex(),e.getToIndex());
+        if (first<0 || last<=first || last-first>8000) return null;
+        // Ignore empty metadata entries. Never guess between multiple text fields.
+        CharSequence line=null;
+        for (CharSequence value:e.getText()) {
+            if (value==null || value.length()==0) continue;
+            if (line!=null) return null;
+            line=value;
+        }
+        if (line==null) return null;
+        int count=e.getItemCount();
+        String chosen;
+        if (line.length()==last-first && (count<=0 || last<=count)) chosen=line.toString();
+        else if (last<=line.length() && (count<=0 || count==line.length()))
+            chosen=line.subSequence(first,last).toString();
+        else return null;
+        chosen=chosen.trim();
+        return chosen.isEmpty() ? null : chosen;
+    }
+
+    private boolean locked() {
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return sleeping || lock==null || lock.isKeyguardLocked();
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event==null || hidden || previewWindows>0 || connected!=this) return;
+        if (locked()) { clearSelection(); removeButton(); return; }
+        String pkg=event.getPackageName()==null ? "" : event.getPackageName().toString();
+        if (event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (selection!=null && !pkg.equals(sourcePackage)) clearSelection();
+            if (bubble==null && error==null) ensureButton();
+            return;
+        }
+        if (event.getEventType()!=AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) return;
+        clearSelection();
+        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
+        selection=extract(event);
+        if (selection==null) return;
+        sourcePackage=pkg;
+        if (bubble==null && error==null) ensureButton();
+        style();
+        main.postDelayed(timeout,SELECTION_MS);
+    }
+
+    private void clearSelection() {
+        main.removeCallbacks(timeout);
+        boolean hadSelection=selection!=null;
+        selection=null;
+        sourcePackage=null;
+        if (hadSelection) style();
+    }
+
+    private void style() {
+        if (bubble==null) return;
+        boolean ready=selection!=null;
+        bubble.setBackground(Ui.shape(this,ready ? 0xff106950 : Ui.PURPLE,22));
+        bubble.setContentDescription(ready ? "翻译，已选中文字，点按预览" : "翻译，点按后可手动粘贴，长按隐藏");
+    }
+
+    private void ensureButton() {
+        if (connected!=this || hidden || previewWindows>0 || locked() || bubble!=null) return;
+        if (compat && !Settings.canDrawOverlays(this)) {
+            compat=false;
+            prefs().edit().putBoolean("compat",false).apply();
+        }
+        error=null;
+        try {
+            showButton();
+        } catch (RuntimeException failure) {
+            windowError(failure);
+        }
+    }
+
+    private void windowError(RuntimeException failure) {
+        removeButton();
+        error="窗口未显示（"+failure.getClass().getSimpleName()+"）。请重试或切换显示模式。";
+        updateStatus();
+    }
+
+    private void showButton() {
+        // Use the bound service's WindowManager only for the accessibility token.
+        int type=compat ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            : WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
+        Context context=this;
+        if (compat) {
+            context=getApplicationContext();
+            if (Build.VERSION.SDK_INT>=30) {
+                android.hardware.display.DisplayManager displays=getSystemService(android.hardware.display.DisplayManager.class);
+                context=context.createDisplayContext(displays.getDisplay(Display.DEFAULT_DISPLAY)).createWindowContext(type,null);
+            }
+        }
+        manager=context.getSystemService(WindowManager.class);
+        WindowManager.LayoutParams p=new WindowManager.LayoutParams(
+            dp(this,72),dp(this,46),type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT);
+        p.gravity=Gravity.TOP | Gravity.LEFT;
+        p.x=Math.max(0,getResources().getDisplayMetrics().widthPixels-p.width-dp(this,10));
+        p.y=Math.round(getResources().getDisplayMetrics().heightPixels*0.055f);
+        p.setTitle("翻译");
+        Button view=Ui.button(context,"翻译",true,v -> preview());
+        bubble=view;
+        view.setSingleLine();
+        view.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        view.setFilterTouchesWhenObscured(true);
+        view.setOnLongClickListener(v -> {
+            setHidden(true);
+            Toast.makeText(this,"已隐藏，可在幕间译首页重新显示。",Toast.LENGTH_SHORT).show();
+            return true;
+        });
+        style();
+        int slop=ViewConfiguration.get(this).getScaledTouchSlop();
+        view.setOnTouchListener((v,e) -> {
+            if (v!=bubble) return false;
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    downX=e.getRawX(); downY=e.getRawY(); initialX=p.x; initialY=p.y;
+                    dragging=false; v.setPressed(true); return true;
+                case MotionEvent.ACTION_MOVE:
+                    int dx=Math.round(e.getRawX()-downX),dy=Math.round(e.getRawY()-downY);
+                    if (Math.abs(dx)>slop || Math.abs(dy)>slop) dragging=true;
+                    if (dragging) {
+                        v.setPressed(false);
+                        android.util.DisplayMetrics m=v.getResources().getDisplayMetrics();
+                        p.x=Math.max(0,Math.min(m.widthPixels-p.width,initialX+dx));
+                        p.y=Math.max(0,Math.min(m.heightPixels-p.height-dp(this,64),initialY+dy));
+                        try { manager.updateViewLayout(v,p); } catch (RuntimeException failed) { windowError(failed); }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    v.setPressed(false);
+                    if (!dragging && Math.abs(e.getRawX()-downX)<=slop && Math.abs(e.getRawY()-downY)<=slop) {
+                        if (e.getEventTime()-e.getDownTime()>=ViewConfiguration.getLongPressTimeout()) v.performLongClick();
+                        else v.performClick();
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    v.setPressed(false); return true;
+                default: return false;
+            }
+        });
+        manager.addView(view,p);
+        view.post(() -> {
+            if (view!=bubble) return;
+            if (!view.isAttachedToWindow() || !view.isShown())
+                error="系统未显示悬浮窗，请点「测试悬浮窗」或切换模式。";
+            updateStatus();
+        });
+    }
+
+    private void preview() {
+        String chosen=selection;
+        clearSelection();
+        if (locked() || hidden || connected!=this) return;
+        Intent intent = chosen==null
+            ? new Intent(this,ClipboardTranslateActivity.class).putExtra("manualPaste",true)
+            : new Intent(this,TranslateActivity.class).setAction(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT,chosen);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+            | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS | Intent.FLAG_ACTIVITY_NO_HISTORY);
+        try { startActivity(intent); }
+        catch (RuntimeException failure) {
+            Toast.makeText(this,"无法打开小窗，可复制文字后在幕间译里翻译。",Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void removeButton() {
+        Button old=bubble;
+        bubble=null;
+        if (old!=null) {
+            try { manager.removeViewImmediate(old); }
+            catch (RuntimeException ignored) {}
+        }
+        manager=null;
+    }
+
+    private void disconnect() {
+        main.removeCallbacksAndMessages(null);
+        clearSelection();
+        removeButton();
+        if (registered) { unregisterReceiver(screen); registered=false; }
+        if (connected==this) connected=null;
+        updateStatus();
+    }
+
+    @Override public void onInterrupt() { clearSelection(); }
+    @Override public boolean onUnbind(Intent intent) { disconnect(); return super.onUnbind(intent); }
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config); clearSelection(); removeButton(); ensureButton();
+    }
+    @Override public void onDestroy() { disconnect(); super.onDestroy(); }
+}
