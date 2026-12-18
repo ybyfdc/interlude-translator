@@ -182,10 +182,13 @@ public class CaptureChecks {
     }
     @Implements(value=DeepSeek.class,isInAndroidSdk=false)
     public static class FakeTranslation {
+        @RealObject DeepSeek request;
         static volatile String image;
+        static volatile Profile last;
         @Implementation protected String translate(String key,String text,String jpeg,java.util.function.Consumer<String> preview) {
             image=jpeg;
-            return "欢迎来到图书馆";
+            last=ReflectionHelpers.getField(request,"profile");
+            return last.to==Profile.Language.JA ? "図書館へようこそ" : "欢迎来到图书馆";
         }
     }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -220,6 +223,18 @@ public class CaptureChecks {
             label(a,"复制译文").performClick();
             assertEquals("欢迎来到图书馆",a.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText());
             render(a,"screen-translated");
+            assertEquals(Profile.Language.ZH,FakeTranslation.last.to);
+            label(a,"换语言/场景").performClick();
+            AlertDialog dialog=latest();
+            choose(dialog,"简体中文 ▾",Profile.Language.JA.ordinal()-1);
+            choose(dialog,"通用 ▾",Profile.Domain.GAME.ordinal());
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            idleUntil(a,"図書館へようこそ");
+            label(a,"屏幕选区  ·  日语");
+            assertEquals(Profile.Language.JA,FakeTranslation.last.to);
+            assertEquals(Profile.Domain.GAME,FakeTranslation.last.domain);
+            assertArrayEquals(data,android.util.Base64.decode(FakeTranslation.image,0));
+            assertNull(find(a.getWindow().getDecorView(),"欢迎来到图书馆"));
         }
     }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void frozenScreenToMovablePanel() throws Exception {

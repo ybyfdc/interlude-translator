@@ -19,6 +19,9 @@ public class TranslateActivity extends Activity {
     private android.graphics.Bitmap region;
     private boolean startAtBottom;
     private Translation translation;
+    private Profile profile;
+    private Button languages;
+    private boolean submitted;
     private float downX, downY;
     private int initialX, initialY;
     private boolean moved, clipboardLoaded, collapsed, busy;
@@ -82,6 +85,19 @@ public class TranslateActivity extends Activity {
                 }
             }),0);
         }
+        profile=LanguagePicker.load(this);
+        languages=button(this,profile.label(),false,v -> {
+            if (busy) return;
+            new LanguagePicker(this,profile,submitted,p -> {
+                profile=p;
+                languages.setText(p.label());
+                if (region!=null) original.setText("屏幕选区  ·  "+p.to.label);
+                if (submitted) translate();
+                else if (source!=null && !source.isEmpty() && source.length()<=8000) previewHint();
+            });
+        });
+        languages.setTextSize(14);
+        add(content,languages,4);
         original = text(this,"",14,MUTED,false);
         original.setTextIsSelectable(true);
         SelectionMenu.attach(original);
@@ -98,6 +114,7 @@ public class TranslateActivity extends Activity {
 
         actions = box(this,true,0);
         retry = button(this,"翻译",true,v -> {
+            if (copy.isEnabled()) { languages.performClick(); return; }
             if (isClipboardEntry() && !clipboardLoaded) readClipboard();
             else translate();
         });
@@ -110,9 +127,13 @@ public class TranslateActivity extends Activity {
         add(page,actions,4);
         translation = new Translation(this,(message,working,ready) -> {
             busy = working;
-            retry.setText(working ? "翻译中" : "重试");
+            languages.setEnabled(!working);
+            retry.setText(working ? "翻译中" : ready ? "换语言/场景" : "重试");
+            retry.setTextSize(ready ? 13 : 15);
             retry.setEnabled(!working);
             copy.setEnabled(ready);
+            if (ready && region == null && profile.localTerm(source) != null)
+                original.setText(source+"  ·  本地词表");
             result.setText(message);
         });
         setContentView(page);
@@ -121,7 +142,7 @@ public class TranslateActivity extends Activity {
             if (!moved && (r-l != or-ol || b-t != ob-ot)) v.post(this::restoreWindowPosition);
         });
         if (region != null) {
-            original.setText("屏幕选区  ·  简体中文");
+            original.setText("屏幕选区  ·  "+profile.to.label);
             translate();
             return;
         }
@@ -208,22 +229,30 @@ public class TranslateActivity extends Activity {
         } else if (!valid) {
             result.setText("文字过长，请分段翻译，每次最多 8000 字。");
         } else if (preview) {
-            result.setText("核对文字后，点「翻译」发送给 DeepSeek。");
+            previewHint();
         } else translate();
+    }
+
+    private void previewHint() {
+        result.setText(profile.localTerm(source)==null ? "核对文字后，点「翻译」发送给 DeepSeek。"
+            : "已匹配本地词表，点「翻译」查看，无需联网。");
     }
 
     private void translate() {
         if (region != null && !busy) {
             android.graphics.Bitmap current = region;
             body.scrollTo(0,0);
-            translation.start(null,() -> ImageActivity.jpeg(current,
+            submitted=true;
+            translation.start(profile,null,() -> ImageActivity.jpeg(current,
                 new android.graphics.Rect(0,0,current.getWidth(),current.getHeight())));
             return;
         }
         if (busy || source == null || source.isEmpty() || source.length() > 8000) return;
         original.setMaxLines(3);
         body.scrollTo(0,0);
-        translation.start(source,null);
+        submitted=true;
+        original.setText(source);
+        translation.start(profile,source,null);
     }
 
     @Override protected void onStart() {

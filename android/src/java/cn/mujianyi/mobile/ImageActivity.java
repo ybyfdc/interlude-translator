@@ -15,6 +15,8 @@ import static cn.mujianyi.mobile.Ui.*;
 public final class ImageActivity extends Activity {
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
     private Translation translation;
+    private Profile profile;
+    private Button languages;
     private LinearLayout page;
     private TextView tip, output;
     private FrameLayout stage;
@@ -33,6 +35,14 @@ public final class ImageActivity extends Activity {
         bar.addView(text(this,"截图翻译",21,INK,true),new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(button(this,"关闭",false,v -> finish()),new LinearLayout.LayoutParams(dp(this,72),-2));
         add(page,bar,0);
+        profile=LanguagePicker.load(this);
+        languages=button(this,profile.label(),false,v -> new LanguagePicker(this,profile,reading,p -> {
+            profile=p;
+            languages.setText(p.label());
+            if (reading) translateCrop();
+        }));
+        languages.setTextSize(14);
+        add(page,languages,4);
         tip=text(this,"正在读取图片…",14,MUTED,false);
         add(page,tip,6);
         stage = new FrameLayout(this);
@@ -57,7 +67,8 @@ public final class ImageActivity extends Activity {
         inset(this,page);
         translation=new Translation(this,(text,busy,ready) -> {
             output.setText(text);
-            tip.setText(busy ? "正在翻译选区…" : ready ? "简体中文" : "翻译未完成");
+            languages.setEnabled(!busy);
+            tip.setText(busy ? "正在翻译选区…" : ready ? profile.to.label : "翻译未完成");
             select.setEnabled(!busy);
             send.setEnabled(ready);
         });
@@ -138,7 +149,6 @@ public final class ImageActivity extends Activity {
 
     private void submit() {
         if (crop==null || crop.selected()==null || reading) return;
-        Rect r=crop.selected();
         reading=true;
         crop.setVisibility(View.GONE);
         reader=new ScrollView(this);
@@ -152,7 +162,13 @@ public final class ImageActivity extends Activity {
         stage.addView(reader,new FrameLayout.LayoutParams(-1,-1));
         select.setText("重新框选");
         send.setText("复制译文");
-        translation.start(null,() -> jpeg(crop.bitmap(),r));
+        translateCrop();
+    }
+
+    private void translateCrop() {
+        Rect r=crop.selected();
+        reader.scrollTo(0,0);
+        translation.start(profile,null,() -> jpeg(crop.bitmap(),r));
     }
 
     private void resetPreview() {

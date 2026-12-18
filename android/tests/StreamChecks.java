@@ -71,6 +71,54 @@ public class StreamChecks {
         assertThrows(InterruptedIOException.class,() -> d.translate("test-only","abc",null,p -> d.cancel()));
         assertTrue(last.released);
     }
+    @Test public void languagePairsInTextAndImages() throws Exception {
+        int count=0;
+        for (Profile.Language to:Profile.Language.values()) {
+            if (to==Profile.Language.AUTO) continue;
+            for (Profile.Language from:Profile.Language.values()) {
+                if (from==to) continue;
+                Profile p=new Profile(from,to,Profile.Domain.GENERAL);
+                for (boolean image:new boolean[]{false,true}) {
+                    JSONObject request=DeepSeek.payload(image?null:"銀行",image?"QUJD":null,p);
+                    String task=request.getJSONArray("messages").getJSONObject(0).getString("content");
+                    assertTrue(task.startsWith("Translate into "+to.name+"."));
+                    assertTrue(task.contains(from==Profile.Language.AUTO?"Detect the source":"source language is "+from.name+"."));
+                    if (image) {
+                        assertTrue(task.contains("unrelated labels"));
+                        assertEquals("high",request.getJSONArray("messages").getJSONObject(1)
+                            .getJSONArray("content").getJSONObject(1).getJSONObject("image_url").getString("detail"));
+                    } else assertTrue(task.contains("isolated ambiguous"));
+                }
+                count++;
+            }
+        }
+        assertEquals(1024,count);
+    }
+    @Test public void exactTermsRequireLanguageAndDomain() {
+        Profile dev=new Profile(Profile.Language.AUTO,Profile.Language.ZH,Profile.Domain.DEV);
+        assertEquals("竞态条件",dev.localTerm(" Race   Condition "));
+        assertEquals("查看更新日志",dev.localTerm("View changelog"));
+        assertEquals("拉取请求",dev.localTerm("Pull Requests"));
+        assertNull(dev.localTerm("A race condition occurred"));
+        assertNull(dev.localTerm("Stack Overflow"));
+        assertNull(dev.localTerm("cooldown"));
+        assertNull(Profile.DEFAULT.localTerm("debug"));
+        assertNull(new Profile(Profile.Language.JA,Profile.Language.ZH,Profile.Domain.DEV).localTerm("debug"));
+        assertNull(new Profile(Profile.Language.EN,Profile.Language.TW,Profile.Domain.DEV).localTerm("debug"));
+        assertEquals("暴击率",new Profile(Profile.Language.EN,Profile.Language.ZH,Profile.Domain.GAME).localTerm("Crit Rate"));
+        assertEquals("资产负债表",new Profile(Profile.Language.EN,Profile.Language.ZH,Profile.Domain.FINANCE).localTerm("balance sheet"));
+        assertEquals("置信区间",new Profile(Profile.Language.EN,Profile.Language.ZH,Profile.Domain.SCIENCE).localTerm("confidence interval"));
+    }
+    @Test public void constrainedDirectionsAndContext() {
+        assertThrows(IllegalArgumentException.class,()->new Profile(Profile.Language.EN,Profile.Language.EN,Profile.Domain.GAME));
+        assertThrows(IllegalArgumentException.class,()->new Profile(Profile.Language.EN,Profile.Language.AUTO,Profile.Domain.GAME));
+        for (Profile.Domain d:Profile.Domain.values()) {
+            Profile p=new Profile(Profile.Language.EN,Profile.Language.JA,d);
+            assertTrue(p.instructions(true).contains(d.hint));
+            assertTrue(p.instructions(false).contains(d.hint));
+            assertTrue(p.instructions(false).contains("negation"));
+        }
+    }
     @Test public void longTextHasRoom() throws Exception {
         String s="a".repeat(8000);
         assertTrue(DeepSeek.payload(s,null).getInt("max_tokens")>=8000);

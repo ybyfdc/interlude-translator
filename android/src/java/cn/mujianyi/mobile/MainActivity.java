@@ -18,6 +18,7 @@ import static cn.mujianyi.mobile.Ui.*;
 public final class MainActivity extends Activity {
     private static final String TILE_HELP = "下拉控制中心，点编辑，把「翻译剪贴板」拖到常用按钮。";
     private EditText keyField;
+    private Button languages;
     private TextView status;
     private Button floatSettings, testFloat, toggleFloat, compatibility;
     private TextView floatStatus;
@@ -32,10 +33,13 @@ public final class MainActivity extends Activity {
         LinearLayout page = box(this,false,20);
         scroll.addView(page);
         add(page,text(this,"幕间译",29,INK,true),5);
-        add(page,text(this,"自动识别语言  →  简体中文",15,PURPLE,true),2);
+        add(page,text(this,"翻译语言与场景",14,MUTED,false),8);
+        languages=button(this,LanguagePicker.load(this).label(),false,v ->
+            new LanguagePicker(this,LanguagePicker.load(this),false,p -> languages.setText(p.label())));
+        add(page,languages,6);
 
         LinearLayout demo = panel(page,"试试划词翻译");
-        add(demo,text(this,"长按下方英文，点菜单里的「aha翻译」，或点下方按钮。选中的文字会发给 DeepSeek。",14,MUTED,false),8);
+        add(demo,text(this,"长按下方英文，点菜单里的「aha翻译」，或点下方按钮。未命中本地词表时，选中的文字会发给 DeepSeek。",14,MUTED,false),8);
         TextView sample = text(this,"Please verify your email address.",17,PURPLE,true);
         sample.setTextIsSelectable(true);
         SelectionMenu.attach(sample);
@@ -100,7 +104,7 @@ public final class MainActivity extends Activity {
         LinearLayout settings = panel(page,"翻译服务");
         status = text(this,"",15,PURPLE,true);
         add(settings,status,6);
-        add(settings,text(this,"翻译需要联网。文字或确认的选区会发送给 DeepSeek，按你的 API 账户用量计费。请避开密码等隐私。",14,MUTED,false),7);
+        add(settings,text(this,"部分英文专业词可在本机翻译。其他文字或确认的图片选区会发送给 DeepSeek，按你的 API 账户用量计费。请避开密码等隐私。",14,MUTED,false),7);
         keyField = new EditText(this);
         keyField.setSingleLine(true);
         keyField.setSaveEnabled(false);
@@ -147,7 +151,7 @@ public final class MainActivity extends Activity {
             add(guide,button(this,"添加控制中心快捷按钮",false,v -> addTile(tileStatus,false)),10);
         }
         add(guide,tileStatus,8);
-        add(page,text(this,"幕间译  ·  0.5.0",13,MUTED,false),16);
+        add(page,text(this,"幕间译  ·  0.6.0",13,MUTED,false),16);
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         setContentView(scroll);
@@ -156,6 +160,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        languages.setText(LanguagePicker.load(this).label());
         SelectionService.statusChanged=refreshStatus;
         refreshFloat();
     }

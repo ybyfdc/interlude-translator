@@ -33,6 +33,79 @@ public class AndroidChecks {
         assertNotNull(s,t);
         return t;
     }
+    static AlertDialog latest() {
+        shadowOf(Looper.getMainLooper()).idle();
+        return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    }
+    static void choose(AlertDialog parent,String caption,int position) {
+        TextView b=find(parent.getWindow().getDecorView(),caption);
+        assertNotNull(caption,b);
+        b.performClick();
+        AlertDialog list=latest();
+        assertNotSame(parent,list);
+        ListView items=list.getListView();
+        items.performItemClick(items.getAdapter().getView(position,null,items),position,position);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+    @Test public void switchSwapAndRejectSameLanguage() {
+        try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a=ctrl.get();
+            label(a,Profile.DEFAULT.label()).performClick();
+            AlertDialog dialog=latest();
+            View v=dialog.getWindow().getDecorView();
+            assertFalse(find(v,"⇄").isEnabled());
+            choose(dialog,"自动识别 ▾",Profile.Language.EN.ordinal());
+            find(v,"⇄").performClick();
+            choose(dialog,"英语 ▾",Profile.Language.ZH.ordinal()-1);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertTrue(dialog.isShowing());
+            assertEquals(Profile.DEFAULT.label(),LanguagePicker.load(a).label());
+            choose(dialog,"简体中文 ▾",Profile.Language.EN.ordinal());
+            choose(dialog,"通用 ▾",Profile.Domain.DEV.ordinal());
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(Profile.Language.EN,LanguagePicker.load(a).from);
+            assertEquals(Profile.Language.ZH,LanguagePicker.load(a).to);
+            label(a,"英语 → 简体中文  ·  软件开发  ▾");
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void changeDomainAndRetranslateWithoutKey() throws Exception {
+        Intent i=new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT,"Race condition");
+        try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,i).setup()) {
+            TranslateActivity a=ctrl.get();
+            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            label(a,Profile.DEFAULT.label()).performClick();
+            AlertDialog dialog=latest();
+            choose(dialog,"通用 ▾",Profile.Domain.DEV.ordinal());
+            assertEquals("保存并重译",dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText());
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            idleUntil(a,"竞态条件");
+            assertTrue(label(a,"复制译文").isEnabled());
+            label(a,"Race condition  ·  本地词表");
+            render(a,"local-term");
+            label(a,"换语言/场景").performClick();
+            AlertDialog modify=latest();
+            choose(modify,"简体中文 ▾",Profile.Language.JA.ordinal()-1);
+            modify.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            assertFalse(label(a,"复制译文").isEnabled());
+            assertNull(find(a.getWindow().getDecorView(),"竞态条件"));
+            assertEquals(Profile.Language.JA,LanguagePicker.load(a).to);
+        }
+    }
+    @Test public void previewLanguageChangeDoesNotSubmit() {
+        Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"debug");
+        try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,i).setup()){
+            TranslateActivity a=ctrl.get();
+            label(a,Profile.DEFAULT.label()).performClick();
+            AlertDialog dialog=latest();
+            choose(dialog,"通用 ▾",Profile.Domain.DEV.ordinal());
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            label(a,"已匹配本地词表，点「翻译」查看，无需联网。");
+            assertFalse(label(a,"复制译文").isEnabled());
+            label(a,"翻译").performClick();
+            label(a,"调试");
+        }
+    }
     @Test public void resolvesSystemMenu() {
         Context app=RuntimeEnvironment.getApplication();
         PackageManager pm=app.getPackageManager();

@@ -16,9 +16,14 @@ final class Translation {
 
     Translation(Activity owner, View view) { this.owner = owner; this.view = view; }
 
-    void start(String text, Callable<String> jpeg) {
+    void start(Profile profile, String text, Callable<String> jpeg) {
         if (closed || current != null) return;
-        DeepSeek request = new DeepSeek();
+        String term = jpeg == null ? profile.localTerm(text) : null;
+        if (term != null) {
+            view.render(term,false,true);
+            return;
+        }
+        DeepSeek request = new DeepSeek(profile);
         current = request;
         view.render(jpeg == null ? "正在翻译…" : "正在翻译选区…", true, false);
         worker.execute(() -> {
