@@ -21,7 +21,10 @@ public class TranslateActivity extends Activity {
     private Translation translation;
     private Profile profile;
     private Button languages;
-    private boolean submitted;
+    private boolean submitted, studying;
+    private Button remember, study;
+    private TextView detail;
+    private LinearLayout wordActions;
     private float downX, downY;
     private int initialX, initialY;
     private boolean moved, clipboardLoaded, collapsed, busy;
@@ -44,7 +47,7 @@ public class TranslateActivity extends Activity {
         LinearLayout page = new LinearLayout(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int h = screenSize().y;
-                int limit = Math.min(Math.max(dp(164),Math.round(h * .52f)),Math.max(dp(130),h - dp(32)));
+                int limit = Math.min(Math.max(dp(164),Math.round(h * (detail!=null && detail.getVisibility()==View.VISIBLE ? .61f : .52f))),Math.max(dp(130),h - dp(32)));
                 if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
                     limit = Math.min(limit,MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST));
@@ -109,6 +112,25 @@ public class TranslateActivity extends Activity {
         SelectionMenu.attach(result);
         result.setPadding(0,dp(6),0,dp(8));
         add(content,result,0);
+        wordActions=box(this,true,0);
+        remember=button(this,"记住译法",false,v -> {
+            if (busy || !Glossary.valid(source)) return;
+            String suggestion=copy.isEnabled() && result.length()<=300 ? result.getText().toString() : "";
+            new Glossary(this,profile).edit(this,source,suggestion,()->translateText(false));
+        });
+        study=button(this,"学英语",false,v -> toggleLesson());
+        item(wordActions,remember);
+        item(wordActions,study);
+        wordActions.setVisibility(View.GONE);
+        add(content,wordActions,2);
+        detail=text(this,"",16,INK,false);
+        detail.setLineSpacing(dp(5),1);
+        detail.setBackground(shape(this,PAPER,12));
+        detail.setPadding(dp(12),dp(10),dp(12),dp(10));
+        detail.setTextIsSelectable(true);
+        SelectionMenu.attach(detail);
+        detail.setVisibility(View.GONE);
+        add(content,detail,8);
         body.addView(content);
         page.addView(body,new LinearLayout.LayoutParams(-1,-2,1));
 
@@ -116,6 +138,7 @@ public class TranslateActivity extends Activity {
         retry = button(this,"翻译",true,v -> {
             if (copy.isEnabled()) { languages.performClick(); return; }
             if (isClipboardEntry() && !clipboardLoaded) readClipboard();
+            else if (submitted && region==null) translateText(studying);
             else translate();
         });
         retry.setEnabled(false);
@@ -132,9 +155,18 @@ public class TranslateActivity extends Activity {
             retry.setTextSize(ready ? 13 : 15);
             retry.setEnabled(!working);
             copy.setEnabled(ready);
-            if (ready && region == null && profile.localTerm(source) != null)
-                original.setText(source+"  ·  本地词表");
             result.setText(message);
+            if (region==null && !working) {
+                if (translation.localLabel!=null) original.setText(source+"  ·  "+translation.localLabel);
+                String explanation=translation.lesson==null ? "" : translation.lesson.detail;
+                detail.setText(formatLesson(explanation));
+                detail.setVisibility(explanation.isEmpty()?View.GONE:View.VISIBLE);
+                remember.setText("个人术语".equals(translation.localLabel)?"编辑译法":"记住译法");
+                boolean eligible=Lesson.supports(profile,source);
+                study.setVisibility(eligible?View.VISIBLE:View.GONE);
+                study.setText(studying?"普通翻译":"学英语");
+                wordActions.setVisibility(Glossary.valid(source)?View.VISIBLE:View.GONE);
+            }
         });
         setContentView(page);
         resize();
@@ -166,6 +198,20 @@ public class TranslateActivity extends Activity {
             if (translateAction && incoming == null) incoming = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
         } catch (RuntimeException ignored) {}
         showSource(incoming,!(selected || translateAction));
+    }
+
+    private CharSequence formatLesson(String value) {
+        android.text.SpannableString styled=new android.text.SpannableString(value);
+        int start=0;
+        for (String line:value.split("\\n")) {
+            int end=line.indexOf("  ");
+            if (end>0 && end<=4) {
+                styled.setSpan(new android.text.style.ForegroundColorSpan(PURPLE),start,start+end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,start+end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            start+=line.length()+1;
+        }
+        return styled;
     }
 
     private void switchEdge() {
@@ -234,6 +280,10 @@ public class TranslateActivity extends Activity {
     }
 
     private void previewHint() {
+        if (new Glossary(this,profile).get(source)!=null) {
+            result.setText("已匹配个人术语，点「翻译」查看，无需联网。");
+            return;
+        }
         result.setText(profile.localTerm(source)==null ? "核对文字后，点「翻译」发送给 DeepSeek。"
             : "已匹配本地词表，点「翻译」查看，无需联网。");
     }
@@ -248,11 +298,34 @@ public class TranslateActivity extends Activity {
             return;
         }
         if (busy || source == null || source.isEmpty() || source.length() > 8000) return;
+        boolean autoLesson=getSharedPreferences("learning",MODE_PRIVATE).getBoolean("enabled",false)
+            && Lesson.supports(profile,source) && new Glossary(this,profile).get(source)==null
+            && profile.localTerm(source)==null;
+        translateText(autoLesson);
+    }
+
+    private void toggleLesson() {
+        if (busy || !Lesson.supports(profile,source)) return;
+        if (studying) { translateText(false); return; }
+        if (translation.localLabel!=null) {
+            new android.app.AlertDialog.Builder(this).setTitle("联网生成学习卡？")
+                .setMessage("将本次选中的原文发送给 DeepSeek，可能产生费用。你的自定义译法不会发送。")
+                .setNegativeButton("取消",null)
+                .setPositiveButton("联网学习",(d,i)->translateText(true)).show();
+        } else translateText(true);
+    }
+
+    private void translateText(boolean lesson) {
+        if (busy || source==null || source.isEmpty() || source.length()>8000) return;
+        studying=lesson;
         original.setMaxLines(3);
         body.scrollTo(0,0);
         submitted=true;
         original.setText(source);
-        translation.start(profile,source,null);
+        wordActions.setVisibility(View.GONE);
+        detail.setText("");
+        detail.setVisibility(View.GONE);
+        translation.start(profile,source,null,lesson);
     }
 
     @Override protected void onStart() {

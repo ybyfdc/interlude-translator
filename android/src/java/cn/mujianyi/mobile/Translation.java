@@ -13,19 +13,35 @@ final class Translation {
     private final View view;
     private DeepSeek current;
     private boolean closed;
+    Lesson lesson;
+    String localLabel;
 
     Translation(Activity owner, View view) { this.owner = owner; this.view = view; }
 
     void start(Profile profile, String text, Callable<String> jpeg) {
+        start(profile,text,jpeg,false);
+    }
+
+    void start(Profile profile,String text,Callable<String> jpeg,boolean study) {
         if (closed || current != null) return;
-        String term = jpeg == null ? profile.localTerm(text) : null;
+        lesson=null;
+        localLabel=null;
+        String term=null;
+        if (jpeg==null && !study) {
+            term=new Glossary(owner,profile).get(text);
+            if (term!=null) localLabel="个人术语";
+            else {
+                term=profile.localTerm(text);
+                if (term!=null) localLabel="本地词表";
+            }
+        }
         if (term != null) {
             view.render(term,false,true);
             return;
         }
-        DeepSeek request = new DeepSeek(profile);
+        DeepSeek request = new DeepSeek(profile,study);
         current = request;
-        view.render(jpeg == null ? "正在翻译…" : "正在翻译选区…", true, false);
+        view.render(study ? "正在生成英语学习卡…" : jpeg == null ? "正在翻译…" : "正在翻译选区…", true, false);
         worker.execute(() -> {
             String key;
             try { key = KeyVault.load(owner); }
@@ -37,8 +53,11 @@ final class Translation {
             try {
                 String encoded = jpeg == null ? null : jpeg.call();
                 String result = request.translate(key.trim(),text,encoded,
-                    part -> post(request,part,true,false));
-                post(request,result,false,true);
+                    part -> { if (!study) post(request,part,true,false); });
+                if (study) {
+                    Lesson card=Lesson.parse(result,profile.to==Profile.Language.TW);
+                    post(request,card.translation,false,true,card);
+                } else post(request,result,false,true);
             } catch (DeepSeek.HttpError ex) {
                 int code = ex.status;
                 String tip = code == 401 || code == 403 ? "密钥无效或没有权限，请在首页检查密钥。"
@@ -48,7 +67,7 @@ final class Translation {
                     : "服务暂不可用，请稍后重试（" + code + "）。";
                 post(request,tip,false,false);
             } catch (DeepSeek.Incomplete ex) {
-                post(request,"未收到完整译文，请重试或缩短原文。",false,false);
+                post(request,study ? "学习卡内容不完整，请重试或切回普通翻译。" : "未收到完整译文，请重试或缩短原文。",false,false);
             } catch (java.net.SocketTimeoutException ex) {
                 post(request,"连接超时，请检查网络后重试。",false,false);
             } catch (OutOfMemoryError | IllegalArgumentException ex) {
@@ -60,9 +79,14 @@ final class Translation {
     }
 
     private void post(DeepSeek request, String value, boolean busy, boolean copy) {
+        post(request,value,busy,copy,null);
+    }
+
+    private void post(DeepSeek request,String value,boolean busy,boolean copy,Lesson card) {
         owner.runOnUiThread(() -> {
             if (closed || request != current || owner.isFinishing() || owner.isDestroyed()) return;
             if (!busy) current = null;
+            lesson=card;
             view.render(value,busy,copy);
         });
     }

@@ -37,6 +37,21 @@ public final class MainActivity extends Activity {
         languages=button(this,LanguagePicker.load(this).label(),false,v ->
             new LanguagePicker(this,LanguagePicker.load(this),false,p -> languages.setText(p.label())));
         add(page,languages,6);
+        LinearLayout vocab=box(this,true,0);
+        item(vocab,button(this,"个人术语库",false,v ->
+            new Glossary(this,LanguagePicker.load(this)).manage(this)));
+        Switch study=new Switch(this);
+        study.setText("英语学习");
+        study.setTextColor(PURPLE);
+        study.setTextSize(15);
+        study.setMinHeight(dp(48));
+        study.setPadding(dp(8),0,dp(4),0);
+        SharedPreferences options=getSharedPreferences("learning",MODE_PRIVATE);
+        study.setChecked(options.getBoolean("enabled",false));
+        study.setOnCheckedChangeListener((v,on)->options.edit().putBoolean("enabled",on).apply());
+        item(vocab,study);
+        add(page,vocab,8);
+        add(page,text(this,"开启后，选中 1 至 5 个英文单词译成中文时，可查看原型、音标、词性、释义和例句。命中本地词库时优先显示本机译法。",13,MUTED,false),6);
 
         LinearLayout demo = panel(page,"试试划词翻译");
         add(demo,text(this,"长按下方英文，点菜单里的「aha翻译」，或点下方按钮。未命中本地词表时，选中的文字会发给 DeepSeek。",14,MUTED,false),8);
@@ -151,7 +166,7 @@ public final class MainActivity extends Activity {
             add(guide,button(this,"添加控制中心快捷按钮",false,v -> addTile(tileStatus,false)),10);
         }
         add(guide,tileStatus,8);
-        add(page,text(this,"幕间译  ·  0.6.0",13,MUTED,false),16);
+        add(page,text(this,"幕间译  ·  0.7.0",13,MUTED,false),16);
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         setContentView(scroll);

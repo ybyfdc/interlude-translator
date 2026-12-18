@@ -106,6 +106,109 @@ public class AndroidChecks {
             label(a,"调试");
         }
     }
+    static Intent selection(String word) {
+        return new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+            .putExtra(Intent.EXTRA_PROCESS_TEXT,word);
+    }
+    static View root(AlertDialog dialog) { return dialog.getWindow().getDecorView(); }
+    static void accept(AlertDialog dialog) {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+    @Test public void personalTermOverridesBuiltInAndPersists() throws Exception {
+        Context app=RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("translation_languages",0).edit().putString("domain","DEV").apply();
+        try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,selection("Pull Request")).setup()){
+            TranslateActivity a=ctrl.get();
+            label(a,"拉取请求");
+            label(a,"记住译法").performClick();
+            AlertDialog editor=latest();
+            assertEquals("拉取请求",SelectionChecks.byHint(root(editor),"我的译法").getText().toString());
+            SelectionChecks.byHint(root(editor),"我的译法").setText("合并申请");
+            accept(editor);
+            label(a,"Pull Request  ·  个人术语");
+            label(a,"合并申请");
+            label(a,"编辑译法").performClick();
+            AlertDialog edit=latest();
+            SelectionChecks.byHint(root(edit),"我的译法").setText("合并请求");
+            accept(edit);
+            label(a,"合并请求");
+        }
+        app.getSharedPreferences("learning",0).edit().putBoolean("enabled",true).apply();
+        try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,selection("Pull   Request")).setup()){
+            TranslateActivity a=ctrl.get();
+            label(a,"合并请求");
+            label(a,"学英语").performClick();
+            AlertDialog network=latest();
+            assertEquals("联网学习",network.getButton(AlertDialog.BUTTON_POSITIVE).getText());
+            network.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            label(a,"合并请求");
+            assertNull(new Glossary(a,Profile.DEFAULT).get("Pull Request"));
+            assertNull(new Glossary(a,new Profile(Profile.Language.AUTO,Profile.Language.JA,Profile.Domain.DEV)).get("Pull Request"));
+            assertNull(new Glossary(a,new Profile(Profile.Language.EN,Profile.Language.ZH,Profile.Domain.DEV)).get("Pull Request"));
+            Glossary terms=new Glossary(a,LanguagePicker.load(a));
+            assertNull(terms.get("pull request"));
+            assertNull(terms.get("Reopen Pull Request"));
+        }
+    }
+    @Test public void manageSearchValidateAndDelete() {
+        try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a=ctrl.get();
+            assertFalse(((Switch)label(a,"英语学习")).isChecked());
+            label(a,"个人术语库").performClick();
+            AlertDialog panel=latest();
+            accept(panel);
+            AlertDialog edit=latest();
+            accept(edit);
+            assertTrue(edit.isShowing());
+            SelectionChecks.byHint(root(edit),"原文").setText("Class");
+            SelectionChecks.byHint(root(edit),"我的译法").setText("班级");
+            accept(edit);
+            assertEquals("班级",new Glossary(a,Profile.DEFAULT).get("Class"));
+            EditText search=SelectionChecks.byHint(root(panel),"搜索原文或译法");
+            ListView list=(ListView)((ViewGroup)search.getParent()).getChildAt(4);
+            assertTrue("list height "+list.getHeight(),list.getHeight()>100);
+            search.setText("xxx"); assertEquals(0,list.getCount());
+            search.setText("班级"); assertEquals(1,list.getCount());
+            assertTrue(list.getOnItemLongClickListener().onItemLongClick(list,null,0,0));
+            AlertDialog confirm=latest();
+            assertEquals("班级",new Glossary(a,Profile.DEFAULT).get("Class"));
+            accept(confirm);
+            assertNull(new Glossary(a,Profile.DEFAULT).get("Class"));
+            assertEquals(0,list.getCount());
+        }
+    }
+    @Implements(value=DeepSeek.class,isInAndroidSdk=false)
+    public static class LessonService {
+        @RealObject DeepSeek request;
+        @Implementation protected String translate(String key,String text,String jpeg,java.util.function.Consumer<String> progress) {
+            boolean study=org.robolectric.util.ReflectionHelpers.getField(request,"study");
+            if (!study) return "正在跑步";
+            return "{\"translation\":\"跑步\",\"lemma\":\"run\",\"ipa\":\"/rʌn/\",\"pos\":\"动词 · 现在分词\","
+                +"\"meanings\":\"跑；经营；运转\",\"example\":\"She is running in the park.\",\"exampleTranslation\":\"她正在公园里跑步。\"}";
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(instrumentedPackages={"cn.mujianyi.mobile"},shadows={CaptureChecks.FakeVault.class,LessonService.class})
+    public void learningSwitchAndCopyOnlyTranslation() throws Exception {
+        try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
+            label(ctrl.get(),"英语学习").performClick();
+        }
+        try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,selection("running")).setup()){
+            TranslateActivity a=ctrl.get();
+            idleUntil(a,"跑步");
+            String explanation="原型  run\n音标  /rʌn/\n词性  动词 · 现在分词\n常见释义  跑；经营；运转\n例句  She is running in the park.\n她正在公园里跑步。";
+            label(a,explanation);
+            render(a,"study");
+            label(a,"复制译文").performClick();
+            assertEquals("跑步",a.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText());
+            label(a,"普通翻译").performClick();
+            idleUntil(a,"正在跑步");
+            assertNull(find(a.getWindow().getDecorView(),explanation));
+            label(a,"学英语").performClick();
+            idleUntil(a,"跑步");label(a,explanation);
+        }
+    }
     @Test public void resolvesSystemMenu() {
         Context app=RuntimeEnvironment.getApplication();
         PackageManager pm=app.getPackageManager();

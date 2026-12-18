@@ -14,8 +14,10 @@ final class DeepSeek {
     private volatile boolean cancelled;
 
     private final Profile profile;
+    private final boolean study;
     DeepSeek() { this(Profile.DEFAULT); }
-    DeepSeek(Profile profile) { this.profile=profile; }
+    DeepSeek(Profile profile) { this(profile,false); }
+    DeepSeek(Profile profile,boolean study) { this.profile=profile; this.study=study; }
 
     static JSONObject payload(String text,String jpeg) throws Exception {
         return payload(text,jpeg,Profile.DEFAULT);
@@ -36,6 +38,13 @@ final class DeepSeek {
                 .put(new JSONObject().put("role","user").put("content",content)));
     }
 
+    static JSONObject lessonPayload(String text,Profile profile) throws Exception {
+        if (!Lesson.supports(profile,text)) throw new IllegalArgumentException("Unsupported selection");
+        JSONObject body=payload(text,null,profile);
+        body.getJSONArray("messages").getJSONObject(0).put("content",Lesson.instructions(profile));
+        return body.put("response_format",new JSONObject().put("type","json_object")).put("max_tokens",2048);
+    }
+
     void cancel() {
         cancelled = true;
         HttpURLConnection running = connection;
@@ -43,7 +52,8 @@ final class DeepSeek {
     }
 
     String translate(String key, String text, String jpeg, Consumer<String> preview) throws Exception {
-        byte[] bytes = payload(text,jpeg,profile).toString().getBytes(StandardCharsets.UTF_8);
+        JSONObject body=study ? lessonPayload(text,profile) : payload(text,jpeg,profile);
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection http = (HttpURLConnection) new URL(
             "https://api.deepseek.com/chat/completions").openConnection();
         connection = http;

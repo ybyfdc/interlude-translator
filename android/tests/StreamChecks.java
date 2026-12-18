@@ -119,6 +119,34 @@ public class StreamChecks {
             assertTrue(p.instructions(false).contains("negation"));
         }
     }
+    @Test public void studyDirectionsAndLimits() {
+        assertTrue(Lesson.supports(Profile.DEFAULT,"taking"));
+        assertTrue(Lesson.supports(Profile.DEFAULT,"get along with"));
+        assertTrue(Lesson.supports(Profile.DEFAULT,"don't"));
+        assertTrue(Lesson.supports(Profile.DEFAULT,"state-of-the-art"));
+        assertFalse(Lesson.supports(Profile.DEFAULT,"https://example.com"));
+        assertFalse(Lesson.supports(Profile.DEFAULT,"hello\nthere"));
+        assertFalse(Lesson.supports(Profile.DEFAULT,"one two three four five six"));
+        assertFalse(Lesson.supports(Profile.DEFAULT,"欢迎"));
+        assertFalse(Lesson.supports(Profile.DEFAULT,null));
+        assertFalse(Lesson.supports(new Profile(Profile.Language.DE,Profile.Language.ZH,Profile.Domain.GAME),"Gift"));
+        assertFalse(Lesson.supports(new Profile(Profile.Language.EN,Profile.Language.JA,Profile.Domain.DEV),"debug"));
+    }
+    @Test public void lessonJsonIsSeparatedFromOrdinaryTranslation() throws Exception {
+        JSONObject q=DeepSeek.lessonPayload("taking",Profile.DEFAULT);
+        assertEquals("json_object",q.getJSONObject("response_format").getString("type"));
+        assertEquals("taking",q.getJSONArray("messages").getJSONObject(1).getString("content"));
+        assertTrue(q.getJSONArray("messages").getJSONObject(0).getString("content").contains("exampleTranslation"));
+        assertFalse(DeepSeek.payload("taking",null).has("response_format"));
+        assertThrows(IllegalArgumentException.class,()->DeepSeek.lessonPayload(null,Profile.DEFAULT));
+        Lesson partial=Lesson.parse("{\"translation\":\"取\",\"lemma\":\"take\",\"ipa\":null}",false);
+        assertEquals("取",partial.translation);
+        assertEquals("原型  take",partial.detail);
+        assertEquals("",Lesson.parse("{\"translation\":\"巴黎\"}",false).detail);
+        assertTrue(Lesson.parse("{\"translation\":\"取\",\"pos\":\"動詞\"}",true).detail.contains("詞性"));
+        assertThrows(DeepSeek.Incomplete.class,()->Lesson.parse("{}",false));
+        assertThrows(DeepSeek.Incomplete.class,()->Lesson.parse("{\"translation\":",false));
+    }
     @Test public void longTextHasRoom() throws Exception {
         String s="a".repeat(8000);
         assertTrue(DeepSeek.payload(s,null).getInt("max_tokens")>=8000);
