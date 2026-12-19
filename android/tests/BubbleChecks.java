@@ -67,7 +67,7 @@ public class BubbleChecks {
         String ns="http://schemas.android.com/apk/res/android";
         assertTrue(xml.getAttributeBooleanValue(ns,"canRetrieveWindowContent",false));
         assertFalse(xml.getAttributeBooleanValue(ns,"canPerformGestures",true));
-        assertEquals(TYPE_VIEW_TEXT_SELECTION_CHANGED|TYPE_WINDOW_STATE_CHANGED|TYPE_VIEW_CLICKED|TYPE_VIEW_SCROLLED,
+        assertEquals(TYPE_VIEW_TEXT_SELECTION_CHANGED|TYPE_WINDOW_STATE_CHANGED|TYPE_VIEW_CLICKED|TYPE_VIEW_SCROLLED|TYPE_VIEW_LONG_CLICKED,
             xml.getAttributeIntValue(ns,"accessibilityEventTypes",-1));
         xml.close();
     }
@@ -336,6 +336,139 @@ public class BubbleChecks {
             shadowOf(Looper.getMainLooper()).idle();
             if (cancel) assertNull(bubble());
             else assertEquals("aha翻译",bubble().getText().toString());
+        }
+    }
+
+    @Test public void smartTestShowsARealWindowAndExpires(){
+        smartDefault();
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            label(c.get(),"试显浮钮 8 秒").performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(service.added());
+            assertEquals("aha翻译",bubble().getText().toString());
+            assertNull(ReflectionHelpers.getField(service,"selection"));
+            shadowOf(Looper.getMainLooper()).idleFor(8,TimeUnit.SECONDS);
+            assertNull(bubble());
+            service.setHidden(true);
+            label(c.get(),"智能划词").performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(service.added());
+            assertFalse(service.isHidden());
+            assertFalse(service.isSmart());
+        }
+    }
+
+    @Test public void rangeWithoutTextAllowsManualPasteWithoutGuessing(){
+        smartDefault();
+        AccessibilityEvent e=select("other text",0,5);
+        e.getText().clear();
+        service.onAccessibilityEvent(e);
+        waitForSelection();
+        assertNotNull(bubble());
+        bubble().performClick();
+        Intent i=shadowOf(service).getNextStartedActivity();
+        assertEquals(ClipboardTranslateActivity.class.getName(),i.getComponent().getClassName());
+        assertTrue(i.getBooleanExtra("manualPaste",false));
+        assertFalse(i.hasExtra(Intent.EXTRA_TEXT));
+        e.setPassword(true);
+        service.onAccessibilityEvent(e);
+        waitForSelection();
+        assertNull(bubble());
+    }
+
+    @Test public void copyOnlyMenuShowsManualButtonWithConsentAndNoClipboardRead(){
+        smartDefault();
+        AccessibilityEvent click=AccessibilityEvent.obtain(TYPE_VIEW_CLICKED);
+        click.setPackageName("other.chat");
+        click.getText().add("复制");
+        service.onAccessibilityEvent(click);
+        waitForSelection();
+        assertNull(bubble());
+        service.getSharedPreferences("floating",0).edit().putBoolean("assist",true).apply();
+        service.configure(true,false);
+        click.setPassword(true);
+        service.onAccessibilityEvent(click);
+        waitForSelection();
+        assertNull(bubble());
+        click.setPassword(false);
+        click.getText().clear();
+        click.getText().add("复制链接");
+        service.onAccessibilityEvent(click);
+        waitForSelection();
+        assertNull(bubble());
+        click.getText().clear();
+        click.setContentDescription("Copy");
+        service.onAccessibilityEvent(select("old",0,3));
+        service.onAccessibilityEvent(click);
+        AccessibilityEvent cursor=select("abc",0,0);
+        cursor.setPackageName("other.chat");
+        service.onAccessibilityEvent(cursor);
+        waitForSelection();
+        assertNotNull(bubble());
+        assertNull(ReflectionHelpers.getField(service,"selection"));
+        assertNull(shadowOf(service).getNextStartedActivity());
+        bubble().performClick();
+        Intent i=shadowOf(service).getNextStartedActivity();
+        assertTrue(i.getBooleanExtra("manualPaste",false));
+        assertFalse(i.hasExtra(Intent.EXTRA_TEXT));
+        click.getText().add("复制");
+        service.onAccessibilityEvent(click);
+        waitForSelection();
+        assertNotNull(bubble());
+        shadowOf(Looper.getMainLooper()).idleFor(8,TimeUnit.SECONDS);
+        assertNull(bubble());
+    }
+
+    @Test public void toolbarIsNotAppSwitch(){
+        smartDefault();
+        service.onAccessibilityEvent(select("hello",0,5));
+        AccessibilityEvent popup=AccessibilityEvent.obtain(TYPE_WINDOW_STATE_CHANGED);
+        popup.setPackageName("android");
+        popup.setClassName("android.widget.PopupWindow");
+        service.onAccessibilityEvent(popup);
+        waitForSelection();
+        assertNotNull(bubble());
+    }
+
+    @Test public void assistInitiallyOffThenRecoversOnlyLiveSelectedSubstring() throws Exception {
+        smartDefault();
+        AccessibilityEvent e=AccessibilityEvent.obtain(TYPE_VIEW_LONG_CLICKED);
+        e.setPackageName("other.reader");
+        service.onAccessibilityEvent(e);
+        assertNull(ReflectionHelpers.getField(service,"pending"));
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            Switch assist=(Switch)label(c.get(),"兼容取词");
+            assist.performClick();
+            assertFalse(service.getSharedPreferences("floating",0).getBoolean("assist",false));
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(service.getSharedPreferences("floating",0).getBoolean("assist",false));
+        }
+        for(int mode=0;mode<5;mode++){
+            if (mode==4) {
+                e=select("before phrase after",7,13);
+                e.getText().clear();
+            }
+            service.onAccessibilityEvent(e);
+            AccessibilityEvent pending=ReflectionHelpers.getField(service,"pending");
+            assertNotNull(pending);
+            android.view.accessibility.AccessibilityNodeInfo node=android.view.accessibility.AccessibilityNodeInfo.obtain();
+            node.setPackageName("other.reader");
+            node.setText("before phrase after");
+            node.setTextSelection(7,mode==0 ? 7 : 13);
+            node.setPassword(mode==1);
+            node.setAccessibilityDataSensitive(mode==2);
+            shadowOf((android.view.accessibility.AccessibilityRecord)pending).setSourceNode(node);
+            shadowOf(Looper.getMainLooper()).idleFor(300,TimeUnit.MILLISECONDS);
+            java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            AsyncTask.SERIAL_EXECUTOR.execute(done::countDown);
+            assertTrue(done.await(5,TimeUnit.SECONDS));
+            shadowOf(Looper.getMainLooper()).idle();
+            if (mode<3) { assertNull(bubble()); continue; }
+            assertNotNull(bubble());
+            bubble().performClick();
+            Intent preview=shadowOf(service).getNextStartedActivity();
+            assertEquals("phrase",preview.getStringExtra(Intent.EXTRA_TEXT));
         }
     }
 

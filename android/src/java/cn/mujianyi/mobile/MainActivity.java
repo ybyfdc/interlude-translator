@@ -65,10 +65,11 @@ public final class MainActivity extends Activity {
         floatStatus=text(this,"正在检查服务…",14,PURPLE,true);
         add(crossApp,floatStatus,7);
         SharedPreferences floating=getSharedPreferences("floating",MODE_PRIVATE);
-        Switch smart=new Switch(this), position=new Switch(this);
+        Switch smart=new Switch(this), position=new Switch(this), assist=new Switch(this);
         smart.setText("智能划词");
         position.setText("按选区位置避让");
-        for (Switch option:new Switch[]{smart,position}) {
+        assist.setText("兼容取词");
+        for (Switch option:new Switch[]{smart,position,assist}) {
             option.setMinHeight(dp(46));
             option.setTextSize(16);
             option.setTextColor(INK);
@@ -76,23 +77,41 @@ public final class MainActivity extends Activity {
         }
         smart.setChecked(floating.getBoolean("smart",true));
         position.setChecked(floating.getBoolean("position",false));
+        assist.setChecked(floating.getBoolean("assist",false));
         TextView hint=text(this,"",14,MUTED,false);
         add(crossApp,hint,2);
         Runnable explain=() -> {
             position.setVisibility(smart.isChecked() ? View.VISIBLE : View.GONE);
+            assist.setVisibility(position.getVisibility());
             hint.setText(smart.isChecked()
-                ? "在其他应用选中文字后，点「aha翻译」预览。浮钮可拖动，长按收起，约 8 秒后消失。"
-                    + (position.isChecked() ? "无法定位时靠边显示。" : "当前靠边显示。开启避让可尽量让开原文和复制菜单。")
+                ? "选词后找屏幕上的「aha翻译」浮钮，复制菜单由原应用决定。绿色可预览，紫色可粘贴或框选。"
+                    + (assist.isChecked() ? "聊天应用可试着点「复制」唤出紫色浮钮。" : "选词没反应可开启「兼容取词」。")
+                    + "关闭智能划词即可恢复常驻浮钮。"
                 : "「翻译」浮钮常驻，选词后变绿。点它可预览、粘贴或框选屏幕。拖动可移位，长按隐藏。");
         };
         explain.run();
         Runnable apply=() -> {
-            floating.edit().putBoolean("smart",smart.isChecked()).putBoolean("position",position.isChecked()).apply();
+            floating.edit().putBoolean("smart",smart.isChecked()).putBoolean("position",position.isChecked()).putBoolean("assist",assist.isChecked()).apply();
             explain.run();
             SelectionService s=SelectionService.connected;
             if (s!=null) s.configure(smart.isChecked(),position.isChecked());
         };
-        smart.setOnCheckedChangeListener((v,on)->apply.run());
+        smart.setOnCheckedChangeListener((v,on)->{
+            apply.run();
+            if (!on) {
+                floating.edit().putBoolean("hidden",false).apply();
+                SelectionService s=SelectionService.connected;
+                if (s!=null && s.isHidden()) s.setHidden(false);
+            }
+        });
+        assist.setOnCheckedChangeListener((v,on)->{
+            if (!on) { apply.run(); return; }
+            new AlertDialog.Builder(this).setTitle("允许兼容取词？")
+                .setMessage("有些应用只通知长按，或只给选区范围。开启后会查询被长按或选中的控件，可能接收到整段内容。只提取有效选区，不遍历页面。收到「复制」按钮点击事件时会显示临时浮钮，仅在你点「粘贴」后读取剪贴板。点浮钮并确认后才会联网翻译。应用未提供选区时仍需手动复制或框选。")
+                .setPositiveButton("开启取词",(dialog,which)->apply.run())
+                .setNegativeButton("取消",(dialog,which)->assist.setChecked(false))
+                .setOnCancelListener(dialog->assist.setChecked(false)).show();
+        });
         position.setOnCheckedChangeListener((v,on)->{
             if (!on) { apply.run(); return; }
             new AlertDialog.Builder(this).setTitle("允许读取选区位置？")
@@ -202,7 +221,7 @@ public final class MainActivity extends Activity {
             add(guide,button(this,"添加控制中心快捷按钮",false,v -> addTile(tileStatus,false)),10);
         }
         add(guide,tileStatus,8);
-        add(page,text(this,"幕间译  ·  0.8.0",13,MUTED,false),16);
+        add(page,text(this,"幕间译  ·  0.8.1",13,MUTED,false),16);
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         setContentView(scroll);
@@ -247,9 +266,11 @@ public final class MainActivity extends Activity {
         floatStatus.setText(service!=null ? service.status() : floatEnabled
             ? "系统开关已开，但服务未连接。请在无障碍设置里关闭后重新开启。"
             : "未开启 · 请先打开选词翻译浮钮服务");
-        testFloat.setText(service!=null ? (service.isSmart() ? "划词说明" : "测试悬浮窗") : floatEnabled ? "重新连接" : "开启选词翻译浮钮");
+        testFloat.setText(service!=null ? (service.isSmart() ? "试显浮钮 8 秒" : "测试悬浮窗") : floatEnabled ? "重新连接" : "开启选词翻译浮钮");
         toggleFloat.setVisibility(service==null ? View.GONE : View.VISIBLE);
-        toggleFloat.setText(service!=null && service.isHidden() ? "显示悬浮窗" : "隐藏悬浮窗");
+        toggleFloat.setText(service!=null && service.isSmart()
+            ? (service.isHidden() ? "恢复划词" : "暂停划词")
+            : (service!=null && service.isHidden() ? "显示悬浮窗" : "隐藏悬浮窗"));
         floatSettings.setVisibility(service==null ? View.GONE : View.VISIBLE);
         compatibility.setVisibility(service==null ? View.GONE : View.VISIBLE);
         compatibility.setText(service!=null && service.compatibility() ? "恢复普通模式" : "兼容模式");
@@ -258,14 +279,8 @@ public final class MainActivity extends Activity {
     private void testWindow() {
         SelectionService service=SelectionService.connected;
         if (service==null) { openFloatSettings(); return; }
-        if (service.isSmart()) {
-            new AlertDialog.Builder(this).setTitle("试试智能划词")
-                .setMessage("先确认悬浮窗未隐藏。去浏览器或备忘录，长按选中几个字，停一下，点「aha翻译」预览。\n\n若应用没有提供选区，可复制后用「翻译剪贴板」，也可以关闭智能划词，改用常驻浮钮。若服务未连接，请在无障碍设置中重新开启。")
-                .setPositiveButton("知道了",null).show();
-            return;
-        }
         service.test();
-        if (service.added()) floatStatus.setText("请看右上角的「翻译」浮钮。看不到时可切换显示模式。");
+        if (!service.isSmart() && service.added()) floatStatus.setText("请看右上角的「翻译」浮钮。看不到时可切换显示模式。");
     }
 
     private void changeMode() {
@@ -297,7 +312,7 @@ public final class MainActivity extends Activity {
     private void openFloatSettings() {
         new AlertDialog.Builder(this)
             .setTitle("选词翻译浮钮")
-            .setMessage("在「已安装的服务」或「下载服务」里开启「幕间译 · 选词翻译浮钮」。默认在其他应用选中文字后才显示「aha翻译」。若开关已开但未连接，请关掉再打开。\n\n服务具有读取窗口内容的权限。仅开启「按选区位置避让」后才查询选区所在控件。选区事件可能包含整段文字，仅短暂保留选中部分，约 8 秒后清空，跳过标记为密码或敏感的选区。点浮钮可预览，手动点「粘贴」才读剪贴板，确认后才发送给 DeepSeek。\n\n长按浮钮可隐藏。随时可在无障碍设置里关闭服务。")
+            .setMessage("在「已安装的服务」或「下载服务」里开启「幕间译 · 选词翻译浮钮」。默认在其他应用选中文字后才显示「aha翻译」。若开关已开但未连接，请关掉再打开。\n\n服务具有读取窗口内容的权限。仅开启位置避让或兼容取词时才查询对应的选区或长按控件。选区事件可能包含整段文字，仅短暂保留选中部分，约 8 秒后清空，跳过标记为密码或敏感的选区。点浮钮可预览，手动点「粘贴」才读剪贴板，确认后才发送给 DeepSeek。\n\n长按浮钮可隐藏。随时可在无障碍设置里关闭服务。")
             .setNegativeButton("取消",null)
             .setPositiveButton("前往无障碍设置",(dialog,which) -> {
                 try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }

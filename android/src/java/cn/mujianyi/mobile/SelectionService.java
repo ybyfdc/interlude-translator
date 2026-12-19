@@ -25,7 +25,20 @@ public final class SelectionService extends AccessibilityService {
     private AccessibilityEvent pending;
     private int generation;
     private Rect anchor;
-    private boolean smart, position;
+    private boolean smart, position, assist, manual;
+    private String lastStatus;
+    private volatile int activeQuery;
+    private long selectionAt;
+    private boolean copyShortcut;
+
+    private static boolean isCopyAction(AccessibilityEvent event) {
+        if (event.isPassword() || (Build.VERSION.SDK_INT>=34 && event.isAccessibilityDataSensitive())) return false;
+        CharSequence label=event.getText().isEmpty() ? event.getContentDescription()
+            : event.getText().size()==1 ? event.getText().get(0) : null;
+        if (label==null || label.length()>12) return false;
+        String action=label.toString().trim();
+        return action.equals("复制") || action.equals("複製") || action.equalsIgnoreCase("Copy");
+    }
     private Button bubble;
     private WindowManager manager;
     private String selection, sourcePackage;
@@ -68,6 +81,7 @@ public final class SelectionService extends AccessibilityService {
         removeButton();
         connected=this;
         smart=prefs().getBoolean("smart",true);
+        assist=prefs().getBoolean("assist",false);
         position=prefs().getBoolean("position",false);
         hidden=prefs().getBoolean("hidden",false);
         compat=prefs().getBoolean("compat",false) && Settings.canDrawOverlays(this);
@@ -86,6 +100,8 @@ public final class SelectionService extends AccessibilityService {
     void configure(boolean enabled,boolean locate) {
         clearSelection();
         removeButton();
+        lastStatus=null;
+        assist=prefs().getBoolean("assist",false);
         smart=enabled;
         position=locate;
         error=null;
@@ -101,13 +117,15 @@ public final class SelectionService extends AccessibilityService {
     String status() {
         if (hidden) return "服务已连接 · 悬浮窗已隐藏";
         if (error!=null) return error;
-        if (smart && !locked()) return "智能划词已开启 · 去其他应用选中文字";
+        if (smart && !locked()) return lastStatus==null
+            ? "智能划词已开启 · 等待其他应用提供选区" : lastStatus;
         if (bubble==null) return "服务已连接 · 等待屏幕解锁";
         if (!added()) return "服务已连接 · 正在显示悬浮窗";
         return (compat ? "兼容模式" : "选词服务已连接") + " · 悬浮窗已创建";
     }
 
     void setHidden(boolean hide) {
+        lastStatus=null;
         hidden=hide;
         error=null;
         prefs().edit().putBoolean("hidden",hide).apply();
@@ -126,6 +144,13 @@ public final class SelectionService extends AccessibilityService {
 
     void test() {
         setHidden(false);
+        if (smart && !locked() && previewWindows==0) {
+            manual=true;
+            lastStatus="试显 8 秒 · 请看屏幕右侧，若看不到请试兼容模式";
+            ensureButton();
+            main.postDelayed(timeout,SELECTION_MS);
+            updateStatus();
+        }
         if (bubble!=null) {
             bubble.announceForAccessibility("选词翻译悬浮窗测试");
             bubble.animate().scaleX(1.12f).scaleY(1.12f).setDuration(250)
@@ -169,27 +194,58 @@ public final class SelectionService extends AccessibilityService {
         if (locked()) { clearSelection(); removeButton(); return; }
         String pkg=event.getPackageName()==null ? "" : event.getPackageName().toString();
         int type=event.getEventType();
+        // Custom chat menus sometimes expose only the Copy action, with no selection.
+        // This opens a manual shortcut only. Never read the clipboard from the service.
+        if (type==AccessibilityEvent.TYPE_VIEW_CLICKED && smart && assist
+            && !pkg.isEmpty() && !pkg.equals(getPackageName()) && isCopyAction(event)) {
+            clearSelection();
+            sourcePackage=pkg;
+            manual=copyShortcut=true;
+            selectionAt=SystemClock.uptimeMillis();
+            main.postDelayed(settled,160);
+            main.postDelayed(timeout,SELECTION_MS);
+            return;
+        }
         if (type==AccessibilityEvent.TYPE_VIEW_SCROLLED || type==AccessibilityEvent.TYPE_VIEW_CLICKED) {
             if (smart && pkg.equals(sourcePackage)) clearSelection();
             return;
         }
         if (type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (selection!=null && !pkg.equals(sourcePackage)) clearSelection();
+            String name=String.valueOf(event.getClassName());
+            // Opening the copy toolbar is not an application switch.
+            boolean popup=name.contains("FloatingToolbar") || name.startsWith("android.widget.PopupWindow");
+            if (sourcePackage!=null && !pkg.equals(sourcePackage) && !popup) clearSelection();
             if (!smart && bubble==null && error==null) ensureButton();
             return;
         }
-        if (event.getEventType()!=AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) return;
+        boolean longPress=type==AccessibilityEvent.TYPE_VIEW_LONG_CLICKED;
+        if (longPress) {
+            if (!smart || !assist || pkg.isEmpty() || pkg.equals(getPackageName())) return;
+            // A real selection can precede the long-click notification.
+            if (pkg.equals(sourcePackage) && selection!=null && SystemClock.uptimeMillis()-selectionAt<400) return;
+        } else if (type!=AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) return;
+        // Copy often collapses the cursor immediately after the menu item click.
+        if (copyShortcut && pkg.equals(sourcePackage) && event.getFromIndex()==event.getToIndex()
+            && SystemClock.uptimeMillis()-selectionAt<500 && !event.isPassword()
+            && (Build.VERSION.SDK_INT<34 || !event.isAccessibilityDataSensitive())) return;
         clearSelection();
-        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
-        selection=extract(event);
-        if (selection==null) return;
+        if (pkg.isEmpty() || pkg.equals(getPackageName()) || event.isPassword()
+            || (Build.VERSION.SDK_INT>=34 && event.isAccessibilityDataSensitive())) return;
+        if (!longPress) {
+            int a=event.getFromIndex(), b=event.getToIndex();
+            if (a<0 || b<0 || a==b || Math.abs(a-b)>8000) return;
+            selectionAt=SystemClock.uptimeMillis();
+            selection=extract(event);
+            if (selection==null && !smart) return;
+            manual=selection==null;
+        }
         sourcePackage=pkg;
         if (smart) {
-            if (position) {
+            if (longPress || position || (manual && assist)) {
                 pending=AccessibilityEvent.obtain(event);
                 pending.getText().clear();
             }
-            main.postDelayed(settled,160);
+            main.postDelayed(settled,longPress ? 260 : 160);
         } else {
             if (bubble==null && error==null) ensureButton();
             style();
@@ -197,25 +253,48 @@ public final class SelectionService extends AccessibilityService {
         main.postDelayed(timeout,SELECTION_MS);
     }
 
+    // Only accept an explicit live selection, never the whole long-pressed label.
+    static String selectedPart(AccessibilityNodeInfo node) {
+        if (node==null || node.isPassword() || (Build.VERSION.SDK_INT>=34 && node.isAccessibilityDataSensitive())) return null;
+        int a=node.getTextSelectionStart(), b=node.getTextSelectionEnd();
+        int start=Math.min(a,b), end=Math.max(a,b);
+        if (start<0 || end<=start || end-start>8000) return null;
+        CharSequence text=node.getText();
+        if (text==null || end>text.length()) return null;
+        String part=text.subSequence(start,end).toString().trim();
+        return part.isEmpty() ? null : part;
+    }
+
     private void placeSelection() {
         if (pending==null) { ensureButton(); return; }
         AccessibilityEvent event=pending;
         pending=null;
         int token=generation;
+        activeQuery=token;
+        boolean readPart=assist && selection==null;
+        boolean locate=position;
+        boolean longPress=event.getEventType()==AccessibilityEvent.TYPE_VIEW_LONG_CLICKED;
+        String pkg=sourcePackage;
         // Querying an external app may block. Discard late results after any change.
         AsyncTask.SERIAL_EXECUTOR.execute(() -> {
             AccessibilityNodeInfo node=null;
             Rect found=null;
+            String recovered=null;
             boolean reject=false;
             try {
+                if (activeQuery!=token) return;
                 node=event.getSource();
                 if (node!=null) {
                     int a=node.getTextSelectionStart(), b=node.getTextSelectionEnd();
                     int start=Math.min(event.getFromIndex(),event.getToIndex());
                     int end=Math.max(event.getFromIndex(),event.getToIndex());
+                    if (longPress) { start=Math.min(a,b); end=Math.max(a,b); }
                     reject=node.isPassword() || (Build.VERSION.SDK_INT>=34 && node.isAccessibilityDataSensitive())
+                        || (node.getPackageName()!=null && !pkg.contentEquals(node.getPackageName()))
                         || (a>=0 && b>=0 && (Math.min(a,b)!=start || Math.max(a,b)!=end));
-                    if (!reject) found=SmartPlacement.locate(node,start,end);
+                    if (!reject && readPart && activeQuery==token) recovered=selectedPart(node);
+                    if (!reject && locate && start>=0 && end>start && activeQuery==token)
+                        found=SmartPlacement.locate(node,start,end);
                 }
             } catch (RuntimeException unavailable) {
                 // Some apps provide selection events without a resolvable source.
@@ -224,10 +303,17 @@ public final class SelectionService extends AccessibilityService {
                 event.recycle();
             }
             Rect result=found;
-            boolean cancel=reject;
+            String part=recovered;
+            boolean missingRange=longPress && !reject && part==null;
+            boolean cancel=reject || missingRange;
             main.post(() -> {
                 if (generation!=token) return;
-                if (cancel) { clearSelection(); return; }
+                if (cancel) {
+                    if (missingRange) lastStatus="收到长按但没有选区 · 试试点「复制」";
+                    clearSelection();
+                    return;
+                }
+                if (part!=null) { selection=part; manual=false; }
                 anchor=result;
                 ensureButton();
             });
@@ -235,7 +321,9 @@ public final class SelectionService extends AccessibilityService {
     }
 
     private void clearSelection() {
-        ++generation;
+        activeQuery=++generation;
+        boolean wasTrial=manual && sourcePackage==null;
+        manual=copyShortcut=false;
         main.removeCallbacks(settled);
         if (pending!=null) { pending.recycle(); pending=null; }
         anchor=null;
@@ -245,18 +333,23 @@ public final class SelectionService extends AccessibilityService {
         selection=null;
         sourcePackage=null;
         if (hadSelection) style();
+        if (wasTrial) { lastStatus=null; updateStatus(); }
     }
 
     private void style() {
         if (bubble==null) return;
         boolean ready=selection!=null;
         bubble.setBackground(Ui.shape(this,ready ? 0xff106950 : Ui.PURPLE,22));
-        bubble.setContentDescription(smart ? "aha翻译，点按预览，长按收起" : ready ? "翻译，已选中文字，点按预览" : "翻译，点按后可手动粘贴，长按隐藏");
+        bubble.setContentDescription(smart ? (manual ? "aha翻译，手动粘贴或框选" : "aha翻译，点按预览，长按收起") : ready ? "翻译，已选中文字，点按预览" : "翻译，点按后可手动粘贴，长按隐藏");
     }
 
     private void ensureButton() {
         if (connected!=this || hidden || previewWindows>0 || locked() || bubble!=null
-            || (smart && selection==null)) return;
+            || (smart && selection==null && !manual)) return;
+        if (copyShortcut) lastStatus="已检测到复制操作 · 点紫色浮钮后手动粘贴";
+        else if (smart && sourcePackage!=null) lastStatus=manual
+            ? (assist ? "未取得选中文字 · 请复制后粘贴或框选" : "已收到选区但缺少文字 · 可开启「兼容取词」")
+            : "最近一次划词已收到文字";
         if (compat && !Settings.canDrawOverlays(this)) {
             compat=false;
             prefs().edit().putBoolean("compat",false).apply();
@@ -374,8 +467,9 @@ public final class SelectionService extends AccessibilityService {
 
     private void preview() {
         String chosen=selection;
+        boolean allowPaste=manual || !smart;
         clearSelection();
-        if (locked() || hidden || connected!=this || (smart && chosen==null)) return;
+        if (locked() || hidden || connected!=this || (!allowPaste && chosen==null)) return;
         Intent intent = chosen==null
             ? new Intent(this,ClipboardTranslateActivity.class).putExtra("manualPaste",true)
             : new Intent(this,TranslateActivity.class).setAction(Intent.ACTION_SEND)
