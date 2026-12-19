@@ -1,5 +1,7 @@
 package cn.mujianyi.mobile;
 import android.app.*;
+import android.graphics.*;
+import java.util.concurrent.TimeUnit;
 import android.content.*;
 import android.content.pm.*;
 import android.os.*;
@@ -27,6 +29,7 @@ public class BubbleChecks {
     @Before public void init(){
         controller=Robolectric.buildService(SelectionService.class).create();
         service=controller.get();
+        service.getSharedPreferences("floating",0).edit().putBoolean("smart",false).apply();
         service.onServiceConnected();
     }
     @After public void stop(){controller.destroy();}
@@ -54,7 +57,7 @@ public class BubbleChecks {
             assertEquals("android.settings.ACCESSIBILITY_SETTINGS",shadowOf(a).getNextStartedActivity().getAction());
         }
     }
-    @Test public void systemBoundAndNeverRequestsWindowContent() throws Exception {
+    @Test public void systemBoundWithSelectionLocationAndNoGestures() throws Exception {
         PackageManager pm=service.getPackageManager();
         ServiceInfo info=pm.getServiceInfo(new ComponentName(service,SelectionService.class),PackageManager.GET_META_DATA);
         assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE",info.permission);
@@ -62,9 +65,9 @@ public class BubbleChecks {
         assertNotNull(xml);
         while (xml.next()!=org.xmlpull.v1.XmlPullParser.START_TAG) {}
         String ns="http://schemas.android.com/apk/res/android";
-        assertFalse(xml.getAttributeBooleanValue(ns,"canRetrieveWindowContent",true));
+        assertTrue(xml.getAttributeBooleanValue(ns,"canRetrieveWindowContent",false));
         assertFalse(xml.getAttributeBooleanValue(ns,"canPerformGestures",true));
-        assertEquals(TYPE_VIEW_TEXT_SELECTION_CHANGED|TYPE_WINDOW_STATE_CHANGED,
+        assertEquals(TYPE_VIEW_TEXT_SELECTION_CHANGED|TYPE_WINDOW_STATE_CHANGED|TYPE_VIEW_CLICKED|TYPE_VIEW_SCROLLED,
             xml.getAttributeIntValue(ns,"accessibilityEventTypes",-1));
         xml.close();
     }
@@ -237,6 +240,155 @@ public class BubbleChecks {
         assertNotNull(bubble());
         assertEquals("翻译",bubble().getText().toString());
     }
+    private void smartDefault(){
+        service.getSharedPreferences("floating",0).edit().clear().apply();
+        service.onServiceConnected();
+        assertTrue(service.isSmart());
+        assertNull(bubble());
+    }
+
+    private void waitForSelection(){
+        shadowOf(Looper.getMainLooper()).idleFor(220,TimeUnit.MILLISECONDS);
+    }
+
+    @Test public void smartWaitsForStableSelectionAndOpensOnlyLatestPreview(){
+        smartDefault();
+        service.onAccessibilityEvent(select("abc",0,2));
+        shadowOf(Looper.getMainLooper()).idleFor(100,TimeUnit.MILLISECONDS);
+        assertNull(bubble());
+        service.onAccessibilityEvent(select("foo other test",9,4));
+        waitForSelection();
+        Button old=bubble();
+        assertEquals("aha翻译",old.getText().toString());
+        assertNull(shadowOf(service).getNextStartedActivity());
+        service.onAccessibilityEvent(select("new choice",4,10));
+        assertNull(bubble());
+        waitForSelection();
+        old.performClick();
+        assertNull(shadowOf(service).getNextStartedActivity());
+        bubble().performClick();
+        assertNull(bubble());
+        Intent preview=shadowOf(service).getNextStartedActivity();
+        assertEquals(Intent.ACTION_SEND,preview.getAction());
+        assertEquals("choice",preview.getStringExtra(Intent.EXTRA_TEXT));
+    }
+
+    @Test public void smartCancelsOnScrollTapAppSwitchTimeoutAndDismiss(){
+        smartDefault();
+        for (int type:new int[]{TYPE_VIEW_SCROLLED,TYPE_VIEW_CLICKED,TYPE_WINDOW_STATE_CHANGED}) {
+            service.onAccessibilityEvent(select("hello",0,5));
+            waitForSelection();
+            assertNotNull(bubble());
+            AccessibilityEvent e=AccessibilityEvent.obtain(type);
+            e.setPackageName(type==TYPE_WINDOW_STATE_CHANGED ? "other.window" : "other.reader");
+            service.onAccessibilityEvent(e);
+            assertNull(bubble());
+        }
+        service.onAccessibilityEvent(select("hello",0,5));
+        waitForSelection();
+        bubble().performLongClick();
+        assertFalse(service.isHidden());
+        assertNull(bubble());
+        service.onAccessibilityEvent(select("hello",0,5));
+        waitForSelection();
+        assertNotNull(bubble());
+        shadowOf(Looper.getMainLooper()).idleFor(8,TimeUnit.SECONDS);
+        assertNull(bubble());
+        assertNull(ReflectionHelpers.getField(service,"selection"));
+    }
+
+    @Test public void smartRejectsCursorsPasswordsAndStaleWork(){
+        smartDefault();
+        service.onAccessibilityEvent(select("hello",0,5));
+        service.onAccessibilityEvent(select("hello",2,2));
+        waitForSelection();
+        assertNull(bubble());
+        AccessibilityEvent password=select("hello",0,5);
+        password.setPassword(true);
+        service.onAccessibilityEvent(password);
+        waitForSelection();
+        assertNull(bubble());
+        service.configure(true,true);
+        service.onAccessibilityEvent(select("hello",0,5));
+        service.onInterrupt();
+        waitForSelection();
+        assertNull(bubble());
+        service.onAccessibilityEvent(select("hello",0,5));
+        service.setHidden(true);
+        service.setHidden(false);
+        waitForSelection();
+        assertNull(bubble());
+    }
+
+    @Test public void missingSourceStillShowsAtEdgeAndLateResultCannotRevive() throws Exception {
+        smartDefault();
+        service.configure(true,true);
+        for (boolean cancel:new boolean[]{true,false}) {
+            AccessibilityEvent event=select("hello",0,5);
+            service.onAccessibilityEvent(event);
+            assertEquals("hello",event.getText().get(0));
+            assertTrue(((AccessibilityEvent)ReflectionHelpers.getField(service,"pending")).getText().isEmpty());
+            shadowOf(Looper.getMainLooper()).idleFor(160,TimeUnit.MILLISECONDS);
+            if (cancel) service.onInterrupt();
+            java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            AsyncTask.SERIAL_EXECUTOR.execute(done::countDown);
+            assertTrue(done.await(5,TimeUnit.SECONDS));
+            shadowOf(Looper.getMainLooper()).idle();
+            if (cancel) assertNull(bubble());
+            else assertEquals("aha翻译",bubble().getText().toString());
+        }
+    }
+
+    @Test public void smartGeometryProtectsMenuAndUsesEdgeWhenMissing(){
+        Rect field=new Rect(8,32,412,822);
+        Rect text=SmartPlacement.union(new Parcelable[]{new RectF(20,90,120,110),new RectF(20,110,90,130)},2,field);
+        assertEquals(new Rect(20,90,120,130),text);
+        assertEquals(field,SmartPlacement.union(new Parcelable[]{null},1,field));
+        Point p=SmartPlacement.choose(field,text,94,46,24,96);
+        assertTrue(p.y>=text.bottom+96);
+        text.offset(160,610);
+        p=SmartPlacement.choose(field,text,94,46,24,96);
+        assertTrue(p.y+46<=text.top-96);
+        p=SmartPlacement.choose(field,null,94,46,24,96);
+        assertEquals(field.right-94,p.x);
+        for (Rect frame:new Rect[]{field,new Rect(10,40,890,330),new Rect(10,40,310,395)}) {
+            for (int y=frame.top;y<frame.bottom-25;y+=11) {
+                Rect line=new Rect(16,y,frame.right-20,y+25);
+                Point pos=SmartPlacement.choose(frame,line,94,46,24,96);
+                Rect button=new Rect(pos.x,pos.y,pos.x+94,pos.y+46);
+                assertTrue(frame.contains(button));
+                assertFalse(Rect.intersects(button,line));
+            }
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void smartPreferencesRequireExplicitPositionConsent() throws Exception {
+        smartDefault();
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=c.get();
+            shadowOf(Looper.getMainLooper()).idle();
+            Switch mode=(Switch)label(a,"智能划词");
+            Switch position=(Switch)label(a,"按选区位置避让");
+            assertTrue(mode.isChecked());
+            assertFalse(position.isChecked());
+            position.performClick();
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(position.isChecked());
+            position.performClick();
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(service.getSharedPreferences("floating",0).getBoolean("position",false));
+            shadowOf(Looper.getMainLooper()).idle();
+            render(a,"smart");
+            mode.performClick();
+            assertNotNull(bubble());
+            assertEquals(View.GONE,position.getVisibility());
+            mode.performClick();
+            assertNull(bubble());
+        }
+    }
+
     @Test public void onlySelectedTextActionIsRenamed(){
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=c.get();
