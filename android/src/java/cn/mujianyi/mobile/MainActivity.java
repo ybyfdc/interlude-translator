@@ -19,7 +19,9 @@ public final class MainActivity extends Activity {
     private static final String TILE_HELP = "下拉控制中心，点编辑，把「翻译剪贴板」拖到常用按钮。";
     private EditText keyField;
     private Button languages;
-    private TextView status;
+    private TextView status, serviceSummary, floatSummary;
+    private ScrollView scroll;
+    private LinearLayout openSection;
     private Button floatSettings, testFloat, toggleFloat, compatibility;
     private TextView floatStatus;
     private boolean awaitingPermission;
@@ -28,40 +30,67 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        ScrollView scroll = new ScrollView(this);
+        scroll=new ScrollView(this);
         scroll.setBackgroundColor(PAPER);
-        LinearLayout page = box(this,false,20);
+        LinearLayout page=box(this,false,18);
         scroll.addView(page);
-        add(page,text(this,"幕间译",29,INK,true),5);
-        add(page,text(this,"翻译语言与场景",14,MUTED,false),8);
+        LinearLayout brand=box(this,true,0);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo=new ImageView(this);
+        logo.setImageResource(icon("app_icon"));
+        brand.addView(logo,dp(40),dp(40));
+        TextView title=text(this,"幕间译",25,INK,true);
+        title.setPadding(dp(10),0,0,0);
+        brand.addView(title);
+        add(page,brand,2);
+
+        LinearLayout input=box(this,false,14);
+        input.setBackground(shape(this,WHITE,22));
+        add(page,input,18);
         languages=button(this,LanguagePicker.load(this).label(),false,v ->
             new LanguagePicker(this,LanguagePicker.load(this),false,p -> languages.setText(p.label())));
-        add(page,languages,6);
-        LinearLayout vocab=box(this,true,0);
-        item(vocab,button(this,"个人术语库",false,v ->
+        add(input,languages,0);
+        EditText draft = new EditText(this);
+        draft.setHint("输入或粘贴要翻译的内容");
+        draft.setTextSize(17);
+        draft.setTextColor(INK);
+        draft.setHintTextColor(MUTED);
+        draft.setMinLines(4);
+        draft.setMaxLines(7);
+        draft.setGravity(Gravity.TOP | Gravity.START);
+        draft.setBackground(null);
+        draft.setPadding(dp(6),dp(6),dp(6),dp(6));
+        draft.setSaveEnabled(false);
+        draft.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        SelectionMenu.attach(draft);
+        add(input,draft,12);
+        LinearLayout actions = box(this,true,0);
+        Button clear=button(this,"清空",false,v -> draft.setText(""));
+        clear.setBackgroundResource(android.R.drawable.list_selector_background);
+        clear.setTextColor(MUTED);
+        actions.addView(clear,dp(76),-2);
+        item(actions,button(this,"翻译",true,v -> SelectionMenu.translate(draft,true)));
+        add(input,actions,10);
+
+        LinearLayout tools=box(this,true,0);
+        item(tools,quickAction("选择截图或图片","home_photo",v -> {
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this,"请从相册将图片分享给幕间译。",Toast.LENGTH_LONG).show();
+            }
+        }));
+
+        item(tools,quickAction("个人术语库","home_book",v ->
             new Glossary(this,LanguagePicker.load(this)).manage(this)));
-        Switch study=new Switch(this);
-        study.setText("英语学习");
-        study.setTextColor(PURPLE);
-        study.setTextSize(15);
-        study.setMinHeight(dp(48));
-        study.setPadding(dp(8),0,dp(4),0);
-        SharedPreferences options=getSharedPreferences("learning",MODE_PRIVATE);
-        study.setChecked(options.getBoolean("enabled",false));
-        study.setOnCheckedChangeListener((v,on)->options.edit().putBoolean("enabled",on).apply());
-        item(vocab,study);
-        add(page,vocab,8);
-        add(page,text(this,"开启后，选中 1 至 5 个英文单词译成中文时，可查看原型、音标、词性、释义和例句。命中本地词库时优先显示本机译法。",13,MUTED,false),6);
+        add(page,tools,12);
 
-        LinearLayout demo = panel(page,"试试划词翻译");
-        add(demo,text(this,"长按下方英文，点菜单里的「aha翻译」，或点下方按钮。未命中本地词表时，选中的文字会发给 DeepSeek。",14,MUTED,false),8);
-        TextView sample = text(this,"Please verify your email address.",17,PURPLE,true);
-        sample.setTextIsSelectable(true);
-        SelectionMenu.attach(sample);
-        add(demo,sample,12);
-        add(demo,button(this,"翻译选中文字",false,v -> SelectionMenu.translate(sample,false)),10);
-
-        LinearLayout crossApp = panel(page,"选词翻译悬浮窗");
+        LinearLayout menu=box(this,false,0);
+        menu.setBackground(shape(this,WHITE,20));
+        add(page,menu,18);
+        floatSummary=text(this,"",14,MUTED,false);
+        LinearLayout crossApp=section(menu,"划词悬浮窗",floatSummary);
         floatStatus=text(this,"正在检查服务…",14,PURPLE,true);
         add(crossApp,floatStatus,7);
         SharedPreferences floating=getSharedPreferences("floating",MODE_PRIVATE);
@@ -73,6 +102,7 @@ public final class MainActivity extends Activity {
             option.setMinHeight(dp(46));
             option.setTextSize(16);
             option.setTextColor(INK);
+            tint(option);
             add(crossApp,option,0);
         }
         smart.setChecked(floating.getBoolean("smart",true));
@@ -84,10 +114,9 @@ public final class MainActivity extends Activity {
             position.setVisibility(smart.isChecked() ? View.VISIBLE : View.GONE);
             assist.setVisibility(position.getVisibility());
             hint.setText(smart.isChecked()
-                ? "选词后找屏幕上的「aha翻译」浮钮，复制菜单由原应用决定。绿色可预览，紫色可粘贴或框选。"
-                    + (assist.isChecked() ? "聊天应用可试着点「复制」唤出紫色浮钮。" : "选词没反应可开启「兼容取词」。")
-                    + "关闭智能划词即可恢复常驻浮钮。"
-                : "「翻译」浮钮常驻，选词后变绿。点它可预览、粘贴或框选屏幕。拖动可移位，长按隐藏。");
+                ? (assist.isChecked() ? "选词或点「复制」后找 aha翻译。绿色可预览，紫色可粘贴。" : "选词后点 aha翻译。没反应可开「兼容取词」。")
+                    + "关闭智能划词可恢复常驻。"
+                : "点浮钮可粘贴或框选，长按可隐藏。");
         };
         explain.run();
         Runnable apply=() -> {
@@ -136,45 +165,11 @@ public final class MainActivity extends Activity {
         item(modes,floatSettings);
         item(modes,compatibility);
         add(crossApp,modes,8);
-        LinearLayout input = panel(page,"文字翻译");
-        EditText draft = new EditText(this);
-        draft.setHint("输入或粘贴要翻译的内容");
-        draft.setTextSize(17);
-        draft.setTextColor(INK);
-        draft.setHintTextColor(MUTED);
-        draft.setMinLines(3);
-        draft.setMaxLines(7);
-        draft.setGravity(Gravity.TOP | Gravity.START);
-        draft.setBackground(shape(this,PAPER,12));
-        draft.setPadding(dp(12),dp(10),dp(12),dp(10));
-        draft.setSaveEnabled(false);
-        draft.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        SelectionMenu.attach(draft);
-        add(input,draft,12);
-        LinearLayout actions = box(this,true,0);
-        item(actions,button(this,"清空",false,v -> draft.setText("")));
-        item(actions,button(this,"翻译",true,v -> SelectionMenu.translate(draft,true)));
-        add(input,actions,10);
-
-        LinearLayout image = panel(page,"截图翻译");
-        add(image,text(this,"文字选不中？下拉控制中心点「框选翻译」，或在常驻浮钮里点「框选屏幕」。允许截屏后拖动框选，点「翻译选区」即可在小窗看译文。",14,INK,false),7);
-        TextView captureHelp = text(this,"下拉控制中心，点编辑，添加「框选翻译」。若系统不支持，可直接分享截图给幕间译。",14,MUTED,false);
-        if (Build.VERSION.SDK_INT >= 33)
-            add(image,button(this,"添加「框选翻译」快捷按钮",true,v -> addTile(captureHelp,true)),10);
-        add(image,captureHelp,8);
-        add(image,button(this,"选择截图或图片",false,v -> {
-            try {
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(this,"请从相册将图片分享给幕间译。",Toast.LENGTH_LONG).show();
-            }
-        }),12);
-
-        LinearLayout settings = panel(page,"翻译服务");
+        serviceSummary=text(this,"",14,MUTED,false);
+        LinearLayout settings=section(menu,"翻译设置",serviceSummary);
         status = text(this,"",15,PURPLE,true);
         add(settings,status,6);
-        add(settings,text(this,"部分英文专业词可在本机翻译。其他文字或确认的图片选区会发送给 DeepSeek，按你的 API 账户用量计费。请避开密码等隐私。",14,MUTED,false),7);
+        add(settings,text(this,"本地词库未命中时，文字或确认的图片选区会发给 DeepSeek，按量计费。请避开敏感内容。",14,MUTED,false),7);
         keyField = new EditText(this);
         keyField.setSingleLine(true);
         keyField.setSaveEnabled(false);
@@ -198,7 +193,7 @@ public final class MainActivity extends Activity {
         add(settings,keyField,6);
         LinearLayout keys = box(this,true,0);
         item(keys,button(this,"删除密钥",false,v -> {
-            try { KeyVault.clear(this); keyField.setText(""); status.setText("已删除密钥。"); }
+            try { KeyVault.clear(this); keyField.setText(""); keyStatus(false,"已删除密钥。"); }
             catch (Exception ex) { status.setText("删除失败，请重试。"); }
         }));
         item(keys,button(this,"保存密钥",true,v -> {
@@ -207,21 +202,51 @@ public final class MainActivity extends Activity {
             try {
                 KeyVault.save(this,value);
                 keyField.setText("");
-                status.setText("已加密保存。可长按首页英文试译。");
+                keyStatus(true,"密钥已加密保存");
             } catch (Exception ex) { status.setText("保存失败，请检查手机安全设置后重试。"); }
         }));
         add(settings,keys,6);
-        try { status.setText(KeyVault.load(this) == null ? "首次使用，请先保存密钥。" : "已配置 DeepSeek 密钥"); }
-        catch (Exception ex) { status.setText("无法读取密钥，请重新保存。"); }
+        try {
+            boolean saved=KeyVault.load(this)!=null;
+            keyStatus(saved,saved ? "已配置 DeepSeek 密钥" : "首次联网翻译，请先保存密钥");
+        } catch (Exception ex) { keyStatus(false,"无法读取密钥，请重新保存。"); }
 
-        LinearLayout guide = panel(page,"快捷翻译");
-        add(guide,text(this,"在其他应用里选中文字，找「aha翻译」或「更多 → aha翻译」。也可以点「分享 → 幕间译」。只有「复制」时，复制后点控制中心的「翻译剪贴板」。",14,MUTED,false),16);
+        Switch study=new Switch(this);
+        study.setText("英语学习");
+        study.setTextColor(PURPLE);
+        study.setTextSize(15);
+        study.setMinHeight(dp(48));
+        study.setPadding(dp(8),0,dp(4),0);
+        SharedPreferences options=getSharedPreferences("learning",MODE_PRIVATE);
+        study.setChecked(options.getBoolean("enabled",false));
+        study.setOnCheckedChangeListener((v,on)->options.edit().putBoolean("enabled",on).apply());
+        tint(study);
+        add(settings,study,10);
+        add(settings,text(this,"英译中时，为 1 至 5 个英文单词展示音标、释义和例句。",13,MUTED,false),0);
+
+        LinearLayout demo=section(menu,"使用帮助",text(this,"",14,MUTED,false));
+        add(demo,text(this,"划词试译",16,INK,true),6);
+        add(demo,text(this,"长按下方英文选词，再点「aha翻译」。未命中本地词库时会将选中文字发给 DeepSeek。",14,MUTED,false),8);
+        TextView sample = text(this,"Please verify your email address.",17,PURPLE,true);
+        sample.setTextIsSelectable(true);
+        SelectionMenu.attach(sample);
+        add(demo,sample,12);
+        add(demo,button(this,"翻译选中文字",false,v -> SelectionMenu.translate(sample,false)),10);
+
+        add(demo,text(this,"屏幕框选",16,INK,true),18);
+        TextView captureHelp = text(this,"在控制中心添加「框选翻译」。点开后允许截屏，框住文字再确认。也可从相册分享截图。",14,MUTED,false);
+        if (Build.VERSION.SDK_INT >= 33)
+            add(demo,button(this,"添加「框选翻译」快捷按钮",true,v -> addTile(captureHelp,true)),10);
+        add(demo,captureHelp,8);
+
+        add(demo,text(this,"剪贴板翻译",16,INK,true),18);
+        add(demo,text(this,"选词菜单里没有「aha翻译」时，可用「分享 → 幕间译」，或复制后点「翻译剪贴板」。",14,MUTED,false),6);
         TextView tileStatus = text(this,TILE_HELP,14,MUTED,false);
         if (Build.VERSION.SDK_INT >= 33) {
-            add(guide,button(this,"添加控制中心快捷按钮",false,v -> addTile(tileStatus,false)),10);
+            add(demo,button(this,"添加控制中心快捷按钮",false,v -> addTile(tileStatus,false)),10);
         }
-        add(guide,tileStatus,8);
-        add(page,text(this,"幕间译  ·  0.8.1",13,MUTED,false),16);
+        add(demo,tileStatus,8);
+        add(demo,text(this,"幕间译  ·  0.8.2",13,MUTED,false),15);
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         setContentView(scroll);
@@ -263,6 +288,12 @@ public final class MainActivity extends Activity {
             service.switchMode(false);
             return;
         }
+        String summary=service==null ? (floatEnabled ? "未连接" : "未开启")
+            : service.isHidden() ? "已暂停" : service.isSmart()
+                ? (getSharedPreferences("floating",MODE_PRIVATE).getBoolean("assist",false) ? "智能 · 兼容" : "智能")
+                : "常驻";
+        floatSummary.setText(summary);
+        floatSummary.setTextColor(service!=null && !service.isHidden() ? PURPLE : MUTED);
         floatStatus.setText(service!=null ? service.status() : floatEnabled
             ? "系统开关已开，但服务未连接。请在无障碍设置里关闭后重新开启。"
             : "未开启 · 请先打开选词翻译浮钮服务");
@@ -321,12 +352,88 @@ public final class MainActivity extends Activity {
                 }
             }).show();
     }
-    private LinearLayout panel(LinearLayout page, String heading) {
-        LinearLayout card = box(this,false,16);
-        card.setBackground(shape(this,WHITE,20));
-        add(card,text(this,heading,18,INK,true),0);
-        add(page,card,14);
-        return card;
+    private int icon(String name) {
+        return getResources().getIdentifier(name,"drawable",getPackageName());
+    }
+
+    private void keyStatus(boolean saved,String detail) {
+        serviceSummary.setText(saved ? "DeepSeek" : "配置密钥");
+        serviceSummary.setTextColor(saved ? MUTED : PURPLE);
+        status.setText(detail);
+    }
+
+    private void tint(Switch option) {
+        int[][] states={{android.R.attr.state_checked},{}};
+        option.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{PURPLE,0xfff5f3f9}));
+        option.setTrackTintList(new android.content.res.ColorStateList(states,new int[]{0xffc9b6ef,0xffc6c1ce}));
+    }
+
+    private Button quickAction(String label,String image,View.OnClickListener click) {
+        Button b=button(this,label,false,click);
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(0,icon(image),0,0);
+        b.setCompoundDrawablePadding(dp(6));
+        b.setTextSize(14);
+        b.setPadding(dp(4),dp(12),dp(4),dp(12));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x226943b6),shape(this,WHITE,16),null));
+        return b;
+    }
+
+    private LinearLayout section(LinearLayout menu,String name,TextView summary) {
+        if (menu.getChildCount()>0) {
+            View line=new View(this);
+            line.setBackgroundColor(0xffefebf3);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)));
+            lp.setMargins(dp(16),0,dp(16),0);
+            menu.addView(line,lp);
+        }
+        LinearLayout group=box(this,false,0);
+        LinearLayout row=box(this,true,0);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16),dp(8),dp(16),dp(8));
+        row.setMinimumHeight(dp(60));
+        row.setFocusable(true);
+        row.setBackgroundResource(android.R.drawable.list_selector_background);
+        TextView label=text(this,name,16,INK,true);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        summary.setMaxWidth(getResources().getDisplayMetrics().widthPixels/3);
+        row.addView(summary);
+        ImageView arrow=new ImageView(this);
+        arrow.setImageResource(icon("home_next"));
+        arrow.setPadding(dp(8),0,0,0);
+        row.addView(arrow);
+        add(group,row,0);
+        LinearLayout content=box(this,false,0);
+        content.setPadding(dp(16),0,dp(16),dp(18));
+        content.setVisibility(View.GONE);
+        add(group,content,0);
+        add(menu,group,0);
+        arrow.setContentDescription("展开");
+        row.setOnClickListener(v -> {
+            boolean expand=content.getVisibility()!=View.VISIBLE;
+            if (expand && openSection!=null) openSection.performClick();
+            openSection=expand ? row : null;
+            content.setVisibility(expand ? View.VISIBLE : View.GONE);
+            arrow.setRotation(expand ? 90 : 0);
+            arrow.setContentDescription(expand ? "收起" : "展开");
+            if (expand) {
+                scroll.clearFocus();
+                getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(row.getWindowToken(),0);
+                row.post(() -> {
+                    if (openSection!=row) return;
+                    android.graphics.Rect rect=new android.graphics.Rect();
+                    row.getDrawingRect(rect);
+                    scroll.offsetDescendantRectToMyCoords(row,rect);
+                    scroll.scrollTo(0,rect.top-scroll.getPaddingTop()-dp(12));
+                });
+            } else if (content.hasFocus()) {
+                content.clearFocus();
+                getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(row.getWindowToken(),0);
+            }
+        });
+        return content;
     }
 
     @Override protected void onActivityResult(int code, int resultCode, Intent data) {

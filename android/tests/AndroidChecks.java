@@ -33,6 +33,12 @@ public class AndroidChecks {
         assertNotNull(s,t);
         return t;
     }
+    static void section(Activity a,String name) {
+        TextView title=label(a,name);
+        assertTrue(title.isShown());
+        assertTrue(((View)title.getParent()).performClick());
+        shadowOf(Looper.getMainLooper()).idle();
+    }
     static AlertDialog latest() {
         shadowOf(Looper.getMainLooper()).idle();
         return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
@@ -72,7 +78,7 @@ public class AndroidChecks {
         Intent i=new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT,"Race condition");
         try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,i).setup()) {
             TranslateActivity a=ctrl.get();
-            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            idleUntil(a,"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             label(a,Profile.DEFAULT.label()).performClick();
             AlertDialog dialog=latest();
             choose(dialog,"通用 ▾",Profile.Domain.DEV.ordinal());
@@ -86,7 +92,7 @@ public class AndroidChecks {
             AlertDialog modify=latest();
             choose(modify,"简体中文 ▾",Profile.Language.JA.ordinal()-1);
             modify.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            idleUntil(a,"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             assertFalse(label(a,"复制译文").isEnabled());
             assertNull(find(a.getWindow().getDecorView(),"竞态条件"));
             assertEquals(Profile.Language.JA,LanguagePicker.load(a).to);
@@ -154,7 +160,9 @@ public class AndroidChecks {
     @Test public void manageSearchValidateAndDelete() {
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a=ctrl.get();
+            section(a,"翻译设置");
             assertFalse(((Switch)label(a,"英语学习")).isChecked());
+            section(a,"翻译设置");
             label(a,"个人术语库").performClick();
             AlertDialog panel=latest();
             accept(panel);
@@ -192,6 +200,7 @@ public class AndroidChecks {
     @Config(instrumentedPackages={"cn.mujianyi.mobile"},shadows={CaptureChecks.FakeVault.class,LessonService.class})
     public void learningSwitchAndCopyOnlyTranslation() throws Exception {
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
+            section(ctrl.get(),"翻译设置");
             label(ctrl.get(),"英语学习").performClick();
         }
         try(ActivityController<TranslateActivity> ctrl=Robolectric.buildActivity(TranslateActivity.class,selection("running")).setup()){
@@ -231,6 +240,42 @@ public class AndroidChecks {
             small.compress(Bitmap.CompressFormat.PNG,100,file);
         }
     }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w320dp-h640dp-xxhdpi")
+    public void compactHomeKeepsDraftAndOneSectionOpen() throws Exception {
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=c.get();
+            shadowOf(Looper.getMainLooper()).idle();
+            render(a,"compact");
+            View root=a.getWindow().getDecorView();
+            EditText field=SelectionChecks.byHint(root,"输入或粘贴要翻译的内容");
+            EditText key=SelectionChecks.byHint(root,"DeepSeek API Key");
+            assertTrue(field.isShown());
+            for (String name:new String[]{"翻译","清空","选择截图或图片","个人术语库","划词悬浮窗","翻译设置"}) {
+                TextView v=label(a,name);
+                android.graphics.Rect rect=new android.graphics.Rect();
+                assertTrue(name,v.getGlobalVisibleRect(rect));
+                assertEquals(name,v.getHeight(),rect.height());
+            }
+            assertFalse(label(a,"智能划词").isShown());
+            assertFalse(key.isShown());
+            assertFalse(label(a,"翻译选中文字").isShown());
+            field.setText("Keep me");
+            section(a,"翻译设置");
+            assertTrue(key.isShown());
+            render(a,"settings");
+            section(a,"使用帮助");
+            assertFalse(key.isShown());
+            assertTrue(label(a,"翻译选中文字").isShown());
+            section(a,"划词悬浮窗");
+            assertFalse(label(a,"翻译选中文字").isShown());
+            assertTrue(label(a,"智能划词").isShown());
+            section(a,"划词悬浮窗");
+            assertFalse(label(a,"智能划词").isShown());
+            assertEquals("Keep me",field.getText().toString());
+            label(a,"清空").performClick();
+            assertEquals("",field.getText().toString());
+        }
+    }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void homepageAndFilePicker() throws Exception {
         try (ActivityController<MainActivity> ctrl = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a=ctrl.get(); shadowOf(Looper.getMainLooper()).idle(); render(a,"home");
@@ -248,7 +293,7 @@ public class AndroidChecks {
         try (ActivityController<TranslateActivity> ctrl = Robolectric.buildActivity(TranslateActivity.class,intent).setup()) {
             TranslateActivity a=ctrl.get();
             label(a,"marketplace");
-            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            idleUntil(a,"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             assertFalse(label(a,"复制译文").isEnabled());
             label(a,"收起").performClick();
             assertFalse(label(a,"marketplace").isShown());
@@ -363,7 +408,7 @@ public class AndroidChecks {
             label(a,"整图").performClick();
             assertTrue(label(a,"翻译选区").isEnabled());
             label(a,"翻译选区").performClick();
-            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            idleUntil(a,"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             label(a,"重新框选").performClick();
             assertTrue(label(a,"翻译选区").isEnabled());
         }

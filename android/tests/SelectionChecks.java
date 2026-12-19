@@ -42,6 +42,7 @@ public class SelectionChecks {
     @Test public void passwordMaskedIncludingNewestCharacter(){
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=ctrl.get();
+            section(a,"翻译设置");
             EditText key=byHint(a.getWindow().getDecorView(),"DeepSeek API Key");
             key.requestFocus();
             key.setText("abcd");
@@ -60,7 +61,7 @@ public class SelectionChecks {
             assertEquals("aha翻译",items.get(0).loadLabel(app.getPackageManager()).toString());
             try(ActivityController<TranslateActivity> c=Robolectric.buildActivity(TranslateActivity.class,i).setup()){
                 label(c.get(),"selected phrase");
-                idleUntil(c.get(),"请先在幕间译首页保存 DeepSeek API Key。");
+                idleUntil(c.get(),"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             }
         }
     }
@@ -75,6 +76,7 @@ public class SelectionChecks {
     @Test public void inAppSelectionActionWithoutAnySystemProviders(){
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=ctrl.get();
+            section(a,"使用帮助");
             TextView example=label(a,EXAMPLE);
             example.requestFocus();
             Selection.setSelection((Spannable)example.getText(),7,13);
@@ -94,6 +96,7 @@ public class SelectionChecks {
     @Test public void duplicateRemovedAndOtherActionsPreserved(){
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=ctrl.get();
+            section(a,"使用帮助");
             TextView example=label(a,EXAMPLE);
             ActionMode.Callback callback=example.getCustomSelectionActionModeCallback();
             Menu menu=new PopupMenu(a,example).getMenu();
@@ -112,6 +115,7 @@ public class SelectionChecks {
     @Test public void fallbackNeverSendsUnselectedExample(){
         try(ActivityController<MainActivity> ctrl=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=ctrl.get();
+            section(a,"使用帮助");
             label(a,"翻译选中文字").performClick();
             assertNull(shadowOf(a).getNextStartedActivity());
             TextView example=label(a,EXAMPLE);

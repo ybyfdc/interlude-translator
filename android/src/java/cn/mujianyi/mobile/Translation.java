@@ -45,9 +45,9 @@ final class Translation {
         worker.execute(() -> {
             String key;
             try { key = KeyVault.load(owner); }
-            catch (Exception ex) { post(request,"密钥无法读取，请在幕间译首页重新保存。",false,false); return; }
+            catch (Exception ex) { post(request,"密钥无法读取，请在「翻译设置」中重新保存。",false,false); return; }
             if (key == null || key.trim().isEmpty()) {
-                post(request,"请先在幕间译首页保存 DeepSeek API Key。",false,false);
+                post(request,"请在幕间译「翻译设置」中保存 DeepSeek API Key。",false,false);
                 return;
             }
             try {
@@ -60,7 +60,7 @@ final class Translation {
                 } else post(request,result,false,true);
             } catch (DeepSeek.HttpError ex) {
                 int code = ex.status;
-                String tip = code == 401 || code == 403 ? "密钥无效或没有权限，请在首页检查密钥。"
+                String tip = code == 401 || code == 403 ? "密钥无效或没有权限，请在「翻译设置」中检查密钥。"
                     : code == 402 ? "DeepSeek 账户余额不足。"
                     : code == 429 ? "请求过于频繁，请稍后重试。"
                     : code == 413 || code == 400 && jpeg != null ? "图片未被接受，请缩小选区后重试。"

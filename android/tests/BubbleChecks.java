@@ -48,6 +48,7 @@ public class BubbleChecks {
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=c.get();
             assertNull(shadowOf(a).getNextStartedActivity());
+            section(a,"划词悬浮窗");
             label(a,"开启选词翻译浮钮").performClick();
             assertNull(shadowOf(a).getNextStartedActivity());
             AlertDialog explanation=ShadowAlertDialog.getLatestAlertDialog();
@@ -205,6 +206,7 @@ public class BubbleChecks {
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=c.get();
             shadowOf(Looper.getMainLooper()).idle();
+            section(a,"划词悬浮窗");
             label(a,"测试悬浮窗").performClick();
             assertNotNull(bubble());
             label(a,"隐藏悬浮窗").performClick();
@@ -342,6 +344,7 @@ public class BubbleChecks {
     @Test public void smartTestShowsARealWindowAndExpires(){
         smartDefault();
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            section(c.get(),"划词悬浮窗");
             label(c.get(),"试显浮钮 8 秒").performClick();
             shadowOf(Looper.getMainLooper()).idle();
             assertTrue(service.added());
@@ -437,12 +440,14 @@ public class BubbleChecks {
         service.onAccessibilityEvent(e);
         assertNull(ReflectionHelpers.getField(service,"pending"));
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            section(c.get(),"划词悬浮窗");
             Switch assist=(Switch)label(c.get(),"兼容取词");
             assist.performClick();
             assertFalse(service.getSharedPreferences("floating",0).getBoolean("assist",false));
             ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             shadowOf(Looper.getMainLooper()).idle();
             assertTrue(service.getSharedPreferences("floating",0).getBoolean("assist",false));
+            assertTrue(label(c.get(),"智能 · 兼容").isShown());
         }
         for(int mode=0;mode<5;mode++){
             if (mode==4) {
@@ -500,6 +505,8 @@ public class BubbleChecks {
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=c.get();
             shadowOf(Looper.getMainLooper()).idle();
+            section(a,"划词悬浮窗");
+            assertTrue(label(a,"智能").isShown());
             Switch mode=(Switch)label(a,"智能划词");
             Switch position=(Switch)label(a,"按选区位置避让");
             assertTrue(mode.isChecked());
@@ -516,6 +523,7 @@ public class BubbleChecks {
             render(a,"smart");
             mode.performClick();
             assertNotNull(bubble());
+            assertTrue(label(a,"常驻").isShown());
             assertEquals(View.GONE,position.getVisibility());
             mode.performClick();
             assertNull(bubble());
@@ -528,6 +536,7 @@ public class BubbleChecks {
             assertEquals("幕间译",a.getApplicationInfo().loadLabel(a.getPackageManager()).toString());
             assertNotNull(label(a,"翻译"));
             assertNull(find(a.getWindow().getDecorView(),"aha翻译"));
+            section(a,"使用帮助");
             TextView example=label(a,"Please verify your email address.");
             Menu actions=new PopupMenu(a,example).getMenu();
             example.getCustomSelectionActionModeCallback().onCreateActionMode(null,actions);

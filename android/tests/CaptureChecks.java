@@ -262,7 +262,7 @@ public class CaptureChecks {
             Rect r=view.selected();
             render(a,"screen-crop");
             send.performClick();
-            idleUntil(a,"请先在幕间译首页保存 DeepSeek API Key。");
+            idleUntil(a,"请在幕间译「翻译设置」中保存 DeepSeek API Key。");
             label(a,"屏幕选区  ·  简体中文");
             Bitmap region=ReflectionHelpers.getField(a,"region");
             assertEquals(r.width(),region.getWidth());
